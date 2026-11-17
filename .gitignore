@@ -1,0 +1,24 @@
+# 构建产物
+target/
+dist/
+node_modules/
+
+# 前端构建产物：**提交**（见下方 README 的说明）。
+# iam-server 打包时直接读这个目录，不构建前端也能起服务。
+# !iam-server/src/main/resources/static/iam/app/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# 本地配置与密钥
+.env
+.env.local
+*.local.yml
+application-local.yml
+
+# 日志
+*.log
+logs/

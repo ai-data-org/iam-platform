@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.liusongboyy.iam</groupId>
+        <artifactId>iam-platform</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>iam-client</artifactId>
+    <packaging>jar</packaging>
+
+    <name>iam-client</name>
+    <description>
+        接入方（问数、数据质量…）用的 SDK：把 IAM 的不透明令牌换成主体，
+        并读角色/用户目录。含 Redis 缓存；拿不到就拒绝（fail-closed），
+        绝不回落成放行。
+
+        **只依赖 Spring 的公开 API**，不依赖 iam-server 的任何内部类型——
+        接入方不该因为 IAM 改了内部结构就要重新编译。
+    </description>
+
+    <dependencies>
+        <!-- OpaqueTokenIntrospector 接口在这里 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+        <!-- RestClient（spring-web）+ 参数化类型反序列化 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <!-- 缓存：可选。没有 Redis 时传 null 也能工作，只是每次都问 IAM -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
