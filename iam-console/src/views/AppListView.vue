@@ -227,8 +227,7 @@ function closeReveal(): void {
       <div>
         <h1 class="page-title">应用</h1>
         <p class="sub">
-          接入本平台的系统。<strong>应用编码是权限码前缀</strong>，创建后不可改——
-          改了等于该应用已分配的权限全部失效。
+          接入本平台的系统。<strong>应用编码是权限码前缀，创建后不可改。</strong>
         </p>
       </div>
       <button v-if="can(P.IAM_APPS_WRITE)" class="btn btn-primary" type="button" @click="openCreate">
