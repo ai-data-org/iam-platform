@@ -70,8 +70,9 @@ public class IamIntrospector implements OpaqueTokenIntrospector {
      * @param ttl        缓存有效期
      */
     public IamIntrospector(String iamBaseUrl, StringRedisTemplate cache, Duration ttl) {
-        this.client = RestClient.builder()
-                .baseUrl(iamBaseUrl.endsWith("/") ? iamBaseUrl.substring(0, iamBaseUrl.length() - 1) : iamBaseUrl)
+        this.client = IamHttp.withTimeouts(RestClient.builder()
+                        .baseUrl(iamBaseUrl.endsWith("/")
+                                ? iamBaseUrl.substring(0, iamBaseUrl.length() - 1) : iamBaseUrl))
                 .build();
         this.cache = cache;
         this.ttl = ttl == null ? Duration.ofSeconds(30) : ttl;

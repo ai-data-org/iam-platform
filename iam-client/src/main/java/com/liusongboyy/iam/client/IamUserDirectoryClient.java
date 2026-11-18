@@ -27,7 +27,8 @@ public class IamUserDirectoryClient {
     private final ServiceTokenSupplier tokens;
 
     public IamUserDirectoryClient(String iamBaseUrl, String clientId, String clientSecret) {
-        this(RestClient.builder().baseUrl(stripTrailingSlash(iamBaseUrl)), clientId, clientSecret);
+        this(IamHttp.withTimeouts(RestClient.builder()
+                .baseUrl(stripTrailingSlash(iamBaseUrl))), clientId, clientSecret);
     }
 
     /** 测试用：MockRestServiceServer 只能绑在 build 之前的 builder 上。 */

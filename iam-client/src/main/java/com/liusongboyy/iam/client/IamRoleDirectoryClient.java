@@ -38,7 +38,8 @@ public class IamRoleDirectoryClient {
     private final ServiceTokenSupplier tokens;
 
     public IamRoleDirectoryClient(String iamBaseUrl, String clientId, String clientSecret) {
-        this(RestClient.builder().baseUrl(stripTrailingSlash(iamBaseUrl)), clientId, clientSecret);
+        this(IamHttp.withTimeouts(RestClient.builder()
+                .baseUrl(stripTrailingSlash(iamBaseUrl))), clientId, clientSecret);
     }
 
     /**
