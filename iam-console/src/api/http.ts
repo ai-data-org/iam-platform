@@ -108,3 +108,13 @@ export function post<T>(url: string, body?: unknown): Promise<T> {
 export function put<T>(url: string, body?: unknown): Promise<T> {
   return send<T>('PUT', url, body ?? {})
 }
+
+/**
+ * DELETE。
+ *
+ * <p>带 body 是刻意的：删除应用要求调用方回传 {@code app_code} 作为确认。
+ * 那比"点两下确认框"可靠——确认框会被肌肉记忆点掉，而打出编码不会。
+ */
+export function del<T>(url: string, body?: unknown): Promise<T> {
+  return send<T>('DELETE', url, body ?? {})
+}

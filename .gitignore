@@ -22,3 +22,4 @@ application-local.yml
 # 日志
 *.log
 logs/
+.scratch/

@@ -28,6 +28,8 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
         "com.liusongboyy.iam.permission",
         // 嵌入式问数：宿主系统与助理的授权关系（iam_embed_client_assistant）
         "com.liusongboyy.iam.embed",
+        // 应用注册（iam_app）
+        "com.liusongboyy.iam.app",
 })
 public class IamApplication {
 

@@ -1,0 +1,112 @@
+import { del, get, post, put, type Envelope } from './http'
+
+/**
+ * 应用注册。
+ *
+ * 与 `admin.ts` 分开：那个文件已经承载了用户/组织/角色三块，
+ * 再塞应用会让它变成"什么都有"的杂物间。
+ */
+
+export type AppType = 'WEB_APP' | 'SERVICE' | 'CHANNEL' | 'EMBED_HOST' | 'AGENT'
+
+export interface AppView {
+  id: number
+  /** 权限码前缀。内置客户端是 `—`。创建后不可改。 */
+  appCode: string
+  name: string
+  description: string | null
+  appType: AppType
+  clientId: string
+  enabled: boolean
+  owner: string | null
+  createdAt: string | null
+  /**
+   * 由 `seedClients` 建的内置客户端。
+   *
+   * 不可编辑、不可删除，但**必须显示**——不显示的话管理员会以为
+   * 「只有 2 个应用」，而实际有 5 个客户端在换令牌。
+   */
+  builtin: boolean
+  roleCount: number
+}
+
+export interface AppCreateForm {
+  appCode: string
+  name: string
+  description: string
+  appType: AppType
+  clientId: string
+  redirectUri: string
+  scopes: string[]
+  owner: string
+}
+
+export interface AppUpdateForm {
+  name: string
+  description: string
+  enabled: boolean
+  owner: string
+}
+
+/** 新建结果：**明文密钥只在这里出现一次**。 */
+export interface AppCreated {
+  appCode: string
+  clientId: string
+  clientSecret: string
+}
+
+export interface AppTypeMeta {
+  value: AppType
+  label: string
+  needsRedirectUri: boolean
+}
+
+/**
+ * 类型元数据。
+ *
+ * 与后端 `AppType` 一一对应。**不查接口**：类型是代码里定义的枚举，
+ * 多一次往返换来的只是"接口挂了就建不了应用"。
+ * 漂移由 `AppTypeTest` 在后端兜住（它会断言 grant 字符串与真实常量一致）。
+ */
+export const APP_TYPES: AppTypeMeta[] = [
+  { value: 'WEB_APP', label: 'Web 应用（浏览器）', needsRedirectUri: true },
+  { value: 'SERVICE', label: '服务间调用', needsRedirectUri: false },
+  { value: 'CHANNEL', label: 'IM 渠道', needsRedirectUri: false },
+  { value: 'EMBED_HOST', label: '嵌入式宿主', needsRedirectUri: false },
+  { value: 'AGENT', label: 'A2A Agent', needsRedirectUri: false },
+]
+
+export function appTypeMeta(type: AppType): AppTypeMeta {
+  return APP_TYPES.find((t) => t.value === type) ?? APP_TYPES[0]!
+}
+
+// 管理面返回 Result<T> 信封，get/post 不解包——所以这里显式取 .data
+
+export async function listApps(): Promise<AppView[]> {
+  return (await get<Envelope<AppView[]>>('/iam/admin/apps')).data
+}
+
+export async function getApp(id: number): Promise<AppView> {
+  return (await get<Envelope<AppView>>(`/iam/admin/apps/${id}`)).data
+}
+
+export async function createApp(form: AppCreateForm): Promise<AppCreated> {
+  return (await post<Envelope<AppCreated>>('/iam/admin/apps', form)).data
+}
+
+export async function updateApp(id: number, form: AppUpdateForm): Promise<void> {
+  await put<void>(`/iam/admin/apps/${id}`, form)
+}
+
+export async function setAppEnabled(id: number, enabled: boolean): Promise<void> {
+  await post<void>(`/iam/admin/apps/${id}/enabled`, { enabled })
+}
+
+/** @returns 新的明文密钥，只有这一次 */
+export async function resetAppSecret(id: number): Promise<string> {
+  return (await post<Envelope<string>>(`/iam/admin/apps/${id}/secret`)).data
+}
+
+export async function deleteApp(id: number, confirmCode: string): Promise<void> {
+  await del<void>(`/iam/admin/apps/${id}`, { confirmCode })
+}

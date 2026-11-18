@@ -44,6 +44,10 @@ public final class PermissionCatalog {
     public static final String IAM_ROLES = "iam.roles";
     public static final String IAM_ROLES_WRITE = "iam.roles.write";
     public static final String IAM_ROLES_PERMISSIONS = "iam.roles.permissions";
+    public static final String IAM_APPS = "iam.apps";
+    public static final String IAM_APPS_WRITE = "iam.apps.write";
+    /** 删除单独一个码：它不可逆，不该跟着"编辑"一起授予。 */
+    public static final String IAM_APPS_DELETE = "iam.apps.delete";
 
     // ── 问数管理台 ──
     public static final String ASK_ADMIN_DATASOURCES = "ask.admin.datasources";
@@ -161,7 +165,11 @@ public final class PermissionCatalog {
                             Node.action(IAM_ORGS_WRITE, "新增 / 编辑组织")),
                     Node.page(IAM_ROLES, "角色管理",
                             Node.action(IAM_ROLES_WRITE, "新增 / 编辑角色"),
-                            Node.sensitiveAction(IAM_ROLES_PERMISSIONS, "配置功能权限"))),
+                            Node.sensitiveAction(IAM_ROLES_PERMISSIONS, "配置功能权限")),
+                    // 应用管理：建应用等于发凭据。写权限敏感，删除更要单独一个码
+                    Node.page(IAM_APPS, "应用管理",
+                            Node.sensitiveAction(IAM_APPS_WRITE, "新建 / 编辑 / 重置密钥"),
+                            Node.sensitiveAction(IAM_APPS_DELETE, "删除应用"))),
 
             Node.module("ask.admin", "问数管理台",
                     Node.page(ASK_ADMIN_DATASOURCES, "数据源",

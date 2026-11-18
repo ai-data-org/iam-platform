@@ -1,0 +1,29 @@
+package com.liusongboyy.iam.app;
+
+import java.time.LocalDateTime;
+
+/**
+ * {@code iam_app} 的一行（**库里真实存在的记录**）。
+ *
+ * <p>字段必须与 {@link AppMapper} 的查询列一一对应：MyBatis 的构造器自动映射
+ * 按**参数个数**匹配，多一个少一个都会在运行时抛
+ * {@code Constructor auto-mapping failed}。实测踩到过——所以这里只有表里的列。
+ *
+ * <p>展示层还要的 {@code builtin} / {@code roleCount} 放在 {@link AppView}：
+ * 它们不是这一行的属性（前者由 service 判断，后者要再查一次）。
+ */
+public record AppRow(
+        long id,
+        String appCode,
+        String name,
+        String description,
+        String appType,
+        String clientId,
+        boolean enabled,
+        String owner,
+        LocalDateTime createdAt
+) {
+    public AppType type() {
+        return AppType.parse(appType);
+    }
+}

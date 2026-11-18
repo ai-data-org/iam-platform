@@ -1,0 +1,561 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import {
+  APP_TYPES,
+  appTypeMeta,
+  createApp,
+  deleteApp,
+  listApps,
+  resetAppSecret,
+  setAppEnabled,
+  updateApp,
+  type AppCreated,
+  type AppType,
+  type AppView,
+} from '../api/apps'
+import { errorMessage } from '../api/http'
+import { usePermissions } from '../composables/usePermissions'
+import { P } from '../permissions'
+
+/**
+ * 应用管理。
+ *
+ * 三件事在这里同时成立，界面要能说清楚：
+ *
+ * 1. **`app_code` 是权限码前缀，创建后不可改** —— 改了等于该应用
+ *    所有已分配的权限静默失效
+ * 2. **密钥只显示一次** —— 之后只显示「已设置」
+ * 3. **内置客户端可见但不可改** —— 看不见的客户端是最危险的那种
+ */
+const { can } = usePermissions()
+
+const apps = ref<AppView[]>([])
+const loading = ref(false)
+const listError = ref('')
+const notice = ref('')
+
+const showCreate = ref(false)
+const createForm = ref({
+  appCode: '',
+  name: '',
+  description: '',
+  appType: 'WEB_APP' as AppType,
+  clientId: '',
+  redirectUri: '',
+  scopesText: 'ask.read,ask.feedback',
+  owner: '',
+})
+const createError = ref('')
+
+const editing = ref<AppView | null>(null)
+const editForm = ref({ name: '', description: '', enabled: true, owner: '' })
+const editError = ref('')
+
+/** 刚建/刚重置的密钥。只在这里出现一次，关掉就没了。 */
+const revealed = ref<AppCreated | null>(null)
+const copied = ref(false)
+
+const deleting = ref<AppView | null>(null)
+const confirmCode = ref('')
+const deleteError = ref('')
+
+const busy = ref(false)
+
+const needsRedirect = computed(() => appTypeMeta(createForm.value.appType).needsRedirectUri)
+
+/** 内置的排后面：管理员建的是他关心的，内置的是背景信息。 */
+const sorted = computed(() =>
+  [...apps.value].sort((a, b) => Number(a.builtin) - Number(b.builtin) || a.id - b.id),
+)
+
+async function load(): Promise<void> {
+  loading.value = true
+  listError.value = ''
+  try {
+    apps.value = await listApps()
+  } catch (e: unknown) {
+    listError.value = errorMessage(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+
+function openCreate(): void {
+  createForm.value = {
+    appCode: '',
+    name: '',
+    description: '',
+    appType: 'WEB_APP',
+    clientId: '',
+    redirectUri: '',
+    scopesText: 'ask.read,ask.feedback',
+    owner: '',
+  }
+  createError.value = ''
+  showCreate.value = true
+}
+
+async function submitCreate(): Promise<void> {
+  busy.value = true
+  createError.value = ''
+  try {
+    const scopes = createForm.value.scopesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const created = await createApp({
+      appCode: createForm.value.appCode,
+      name: createForm.value.name,
+      description: createForm.value.description,
+      appType: createForm.value.appType,
+      clientId: createForm.value.clientId,
+      redirectUri: createForm.value.redirectUri,
+      scopes,
+      owner: createForm.value.owner,
+    })
+    showCreate.value = false
+    revealed.value = created
+    copied.value = false
+    await load()
+  } catch (e: unknown) {
+    createError.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+function openEdit(app: AppView): void {
+  editing.value = app
+  editForm.value = {
+    name: app.name,
+    description: app.description ?? '',
+    enabled: app.enabled,
+    owner: app.owner ?? '',
+  }
+  editError.value = ''
+}
+
+async function submitEdit(): Promise<void> {
+  if (!editing.value) return
+  busy.value = true
+  editError.value = ''
+  try {
+    await updateApp(editing.value.id, { ...editForm.value })
+    editing.value = null
+    notice.value = '应用已更新'
+    await load()
+  } catch (e: unknown) {
+    editError.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function toggleEnabled(app: AppView): Promise<void> {
+  busy.value = true
+  try {
+    await setAppEnabled(app.id, !app.enabled)
+    notice.value = app.enabled
+      ? `已停用「${app.name}」——它现在换不到新令牌，已签发的令牌仍然有效`
+      : `已启用「${app.name}」`
+    await load()
+  } catch (e: unknown) {
+    notice.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function doResetSecret(app: AppView): Promise<void> {
+  busy.value = true
+  try {
+    const secret = await resetAppSecret(app.id)
+    revealed.value = { appCode: app.appCode, clientId: app.clientId, clientSecret: secret }
+    copied.value = false
+  } catch (e: unknown) {
+    notice.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+function openDelete(app: AppView): void {
+  deleting.value = app
+  confirmCode.value = ''
+  deleteError.value = ''
+}
+
+async function submitDelete(): Promise<void> {
+  if (!deleting.value) return
+  busy.value = true
+  deleteError.value = ''
+  try {
+    await deleteApp(deleting.value.id, confirmCode.value)
+    deleting.value = null
+    notice.value = '应用已删除'
+    await load()
+  } catch (e: unknown) {
+    deleteError.value = errorMessage(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function copySecret(): Promise<void> {
+  if (!revealed.value) return
+  try {
+    await navigator.clipboard.writeText(revealed.value.clientSecret)
+    copied.value = true
+  } catch {
+    // 剪贴板不可用（非 https、权限拒绝）——让人手动选中即可，
+    // 不要因为复制失败就把密钥藏起来
+    copied.value = false
+  }
+}
+
+function closeReveal(): void {
+  revealed.value = null
+  copied.value = false
+}
+</script>
+
+<template>
+  <section>
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">应用</h1>
+        <p class="sub">
+          接入本平台的系统。<strong>应用编码是权限码前缀</strong>，创建后不可改——
+          改了等于该应用已分配的权限全部失效。
+        </p>
+      </div>
+      <button v-if="can(P.IAM_APPS_WRITE)" class="btn btn-primary" type="button" @click="openCreate">
+        ＋ 新建应用
+      </button>
+    </header>
+
+    <p v-if="listError" class="note note-danger" role="alert">{{ listError }}</p>
+    <p v-if="notice" class="note">{{ notice }}</p>
+
+    <div v-if="loading" class="note">加载中…</div>
+    <div v-else-if="apps.length === 0" class="note">还没有接入的应用。</div>
+
+    <div v-else class="table-card">
+      <table class="data">
+        <thead>
+          <tr>
+            <th scope="col">应用</th>
+            <th scope="col">类型</th>
+            <th scope="col">客户端</th>
+            <th scope="col">角色</th>
+            <th scope="col">状态</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="a in sorted" :key="a.id">
+            <td>
+              <div class="app-cell">
+                <b>{{ a.name }}</b>
+                <small class="mono">{{ a.appCode }}</small>
+                <small v-if="a.description" class="app-desc">{{ a.description }}</small>
+              </div>
+            </td>
+            <td>
+              <span class="cat" :class="{ 'cat-admin': a.appType === 'WEB_APP' }">
+                {{ appTypeMeta(a.appType).label }}
+              </span>
+            </td>
+            <td class="mono client-cell">{{ a.clientId }}</td>
+            <td>
+              <span v-if="a.builtin" class="perm perm-off">—</span>
+              <span v-else-if="a.roleCount > 0" class="perm mono">{{ a.roleCount }} 个</span>
+              <span v-else class="perm perm-off">未配置</span>
+            </td>
+            <td>
+              <span v-if="a.builtin" class="cat cat-admin">内置</span>
+              <span v-else class="state" :class="a.enabled ? 'state-on' : 'state-off'">
+                {{ a.enabled ? '启用' : '停用' }}
+              </span>
+            </td>
+            <td>
+              <div v-if="a.builtin" class="acts">
+                <span class="builtin-hint">由配置创建，不可编辑</span>
+              </div>
+              <div v-else class="acts">
+                <button
+                  v-if="can(P.IAM_APPS_WRITE)"
+                  class="act"
+                  type="button"
+                  :disabled="busy"
+                  @click="toggleEnabled(a)"
+                >
+                  {{ a.enabled ? '停用' : '启用' }}
+                </button>
+                <button
+                  v-if="can(P.IAM_APPS_WRITE)"
+                  class="act"
+                  type="button"
+                  :disabled="busy"
+                  @click="doResetSecret(a)"
+                >
+                  重置密钥
+                </button>
+                <button
+                  v-if="can(P.IAM_APPS_WRITE)"
+                  class="act"
+                  type="button"
+                  @click="openEdit(a)"
+                >
+                  编辑
+                </button>
+                <button
+                  v-if="can(P.IAM_APPS_DELETE)"
+                  class="act act-danger"
+                  type="button"
+                  @click="openDelete(a)"
+                >
+                  删除
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 密钥揭示：只出现一次 -->
+    <div v-if="revealed" class="modal-mask">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reveal-title">
+        <h2 id="reveal-title" class="modal-title">应用已创建</h2>
+        <p class="note note-danger">
+          <strong>这段密钥只显示这一次。</strong>关掉之后再也看不到——
+          请立刻复制并交给负责接入的同学。忘了只能重置。
+        </p>
+        <dl class="kv">
+          <dt>应用编码</dt>
+          <dd class="mono">{{ revealed.appCode }}</dd>
+          <dt>客户端 ID</dt>
+          <dd class="mono">{{ revealed.clientId }}</dd>
+          <dt>客户端密钥</dt>
+          <dd>
+            <code class="secret">{{ revealed.clientSecret }}</code>
+            <button class="act" type="button" @click="copySecret">
+              {{ copied ? '已复制' : '复制' }}
+            </button>
+          </dd>
+        </dl>
+        <div class="modal-foot">
+          <button class="btn btn-primary" type="button" @click="closeReveal">
+            我已保存，关闭
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 新建 -->
+    <div v-if="showCreate" class="modal-mask">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
+        <h2 id="create-title" class="modal-title">新建应用</h2>
+        <form class="form" @submit.prevent="submitCreate">
+          <label class="field">
+            <span class="field-label">应用编码 <em class="req">*</em></span>
+            <input
+              v-model="createForm.appCode"
+              class="input mono"
+              placeholder="qa"
+              required
+              pattern="[a-z][a-z0-9_]{1,15}"
+            />
+            <small class="field-hint">
+              2–16 位小写字母、数字或下划线，字母开头。<strong>它是权限码前缀，创建后不可改</strong>。
+            </small>
+          </label>
+
+          <label class="field">
+            <span class="field-label">显示名 <em class="req">*</em></span>
+            <input v-model="createForm.name" class="input" placeholder="数据质量" required />
+          </label>
+
+          <label class="field">
+            <span class="field-label">类型 <em class="req">*</em></span>
+            <select v-model="createForm.appType" class="input">
+              <option v-for="t in APP_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+            <small class="field-hint">
+              类型决定授权方式与令牌有效期，比直接选 grant type 少犯错。
+            </small>
+          </label>
+
+          <label v-if="needsRedirect" class="field">
+            <span class="field-label">回调地址 <em class="req">*</em></span>
+            <input
+              v-model="createForm.redirectUri"
+              class="input mono"
+              placeholder="http://127.0.0.1:8080/bff/callback"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">客户端 ID</span>
+            <input v-model="createForm.clientId" class="input mono" :placeholder="createForm.appCode ? `${createForm.appCode}-app` : '留空自动生成'" />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Scope</span>
+            <input v-model="createForm.scopesText" class="input mono" placeholder="ask.read,ask.feedback" />
+            <small class="field-hint">逗号分隔。留空用类型默认值。</small>
+          </label>
+
+          <label class="field">
+            <span class="field-label">负责人</span>
+            <input v-model="createForm.owner" class="input mono" placeholder="admin" />
+          </label>
+
+          <label class="field">
+            <span class="field-label">说明</span>
+            <input v-model="createForm.description" class="input" />
+          </label>
+
+          <p v-if="createError" class="note note-danger" role="alert">{{ createError }}</p>
+
+          <div class="modal-foot">
+            <button class="btn" type="button" @click="showCreate = false">取消</button>
+            <button class="btn btn-primary" type="submit" :disabled="busy">
+              {{ busy ? '创建中…' : '创建' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 编辑 -->
+    <div v-if="editing" class="modal-mask">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+        <h2 id="edit-title" class="modal-title">编辑应用</h2>
+        <p class="note">
+          应用编码 <code class="mono">{{ editing.appCode }}</code> 不可修改——
+          它是权限码前缀。
+        </p>
+        <form class="form" @submit.prevent="submitEdit">
+          <label class="field">
+            <span class="field-label">显示名</span>
+            <input v-model="editForm.name" class="input" required />
+          </label>
+          <label class="field">
+            <span class="field-label">负责人</span>
+            <input v-model="editForm.owner" class="input mono" />
+          </label>
+          <label class="field">
+            <span class="field-label">说明</span>
+            <input v-model="editForm.description" class="input" />
+          </label>
+          <label class="field field-inline">
+            <input v-model="editForm.enabled" type="checkbox" />
+            <span>启用</span>
+          </label>
+
+          <p v-if="editError" class="note note-danger" role="alert">{{ editError }}</p>
+
+          <div class="modal-foot">
+            <button class="btn" type="button" @click="editing = null">取消</button>
+            <button class="btn btn-primary" type="submit" :disabled="busy">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 删除 -->
+    <div v-if="deleting" class="modal-mask">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="del-title">
+        <h2 id="del-title" class="modal-title">删除应用</h2>
+        <p class="note note-danger">
+          删除不可恢复。<strong>只有从未签发过令牌的应用才能删</strong>——
+          已经发出去的令牌会让内省查不到主体，表现是「用户突然全部 401」。
+          如果这个应用在用，请改用「停用」。
+        </p>
+        <form class="form" @submit.prevent="submitDelete">
+          <label class="field">
+            <span class="field-label">
+              输入应用编码 <code class="mono">{{ deleting.appCode }}</code> 确认
+            </span>
+            <input v-model="confirmCode" class="input mono" autocomplete="off" />
+          </label>
+
+          <p v-if="deleteError" class="note note-danger" role="alert">{{ deleteError }}</p>
+
+          <div class="modal-foot">
+            <button class="btn" type="button" @click="deleting = null">取消</button>
+            <button class="btn btn-danger" type="submit" :disabled="busy">删除</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.app-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-desc {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.client-cell {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.builtin-hint {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.act-danger {
+  color: var(--danger-ink);
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 8px 16px;
+  margin: 16px 0;
+}
+
+.kv dt {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.kv dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.secret {
+  display: inline-block;
+  padding: 4px 8px;
+  background: var(--surface-sunk);
+  border-radius: 4px;
+  font-size: 12px;
+  margin-right: 8px;
+}
+
+.field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.req {
+  color: var(--danger-ink);
+  font-style: normal;
+}
+</style>
