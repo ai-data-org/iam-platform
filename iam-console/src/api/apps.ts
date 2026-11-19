@@ -16,7 +16,11 @@ export interface AppView {
   name: string
   description: string | null
   appType: AppType
-  clientId: string
+  /**
+   * 可为 null：平台本体（IAM 自己）用会话登录，不走 OAuth 客户端。
+   * 那类应用没有密钥可重置，也不能改类型。
+   */
+  clientId: string | null
   enabled: boolean
   owner: string | null
   createdAt: string | null
@@ -39,7 +43,11 @@ export interface AppCreateForm {
   name: string
   description: string
   appType: AppType
-  clientId: string
+  /**
+   * 可为 null：平台本体（IAM 自己）用会话登录，不走 OAuth 客户端。
+   * 那类应用没有密钥可重置，也不能改类型。
+   */
+  clientId: string | null
   redirectUri: string
   scopes: string[]
   owner: string

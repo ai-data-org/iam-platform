@@ -75,7 +75,10 @@ const editNeedsRedirect = computed(() =>
 const sharedWith = computed(() => {
   const cur = editing.value
   if (!cur) return []
-  return apps.value.filter((a) => a.id !== cur.id && a.clientId === cur.clientId)
+  if (!cur.clientId) return []
+  return apps.value.filter(
+    (a) => a.id !== cur.id && a.clientId && a.clientId === cur.clientId,
+  )
 })
 
 /** 刚建/刚重置的密钥。只在这里出现一次，关掉就没了。 */
@@ -213,7 +216,12 @@ async function doResetSecret(app: AppView): Promise<void> {
   busy.value = true
   try {
     const secret = await resetAppSecret(app.id)
-    revealed.value = { appCode: app.appCode, clientId: app.clientId, clientSecret: secret }
+    // 按钮只在有 clientId 时出现，所以这里可以断言非空
+    revealed.value = {
+      appCode: app.appCode,
+      clientId: app.clientId ?? '',
+      clientSecret: secret,
+    }
     copied.value = false
   } catch (e: unknown) {
     notice.value = errorMessage(e)
@@ -308,7 +316,7 @@ function closeReveal(): void {
                 {{ appTypeMeta(a.appType).label }}
               </span>
             </td>
-            <td class="mono client-cell">{{ a.clientId }}</td>
+            <td class="mono client-cell">{{ a.clientId ?? '—' }}</td>
             <td>
               <span v-if="a.builtin" class="perm perm-off">—</span>
               <span v-else-if="a.roleCount > 0" class="perm mono">{{ a.roleCount }} 个</span>
@@ -335,7 +343,7 @@ function closeReveal(): void {
                   {{ a.enabled ? '停用' : '启用' }}
                 </button>
                 <button
-                  v-if="can(P.IAM_APPS_WRITE)"
+                  v-if="can(P.IAM_APPS_WRITE) && a.clientId"
                   class="act"
                   type="button"
                   :disabled="busy"
@@ -476,9 +484,17 @@ function closeReveal(): void {
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
         <h2 id="edit-title" class="modal-title">编辑应用</h2>
         <p class="note">
-          应用编码 <code class="mono">{{ editing.appCode }}</code> 与客户端 ID
-          <code class="mono">{{ editing.clientId }}</code> 不可修改——
-          前者是权限码前缀，后者已在接入方配置里写死。
+          应用编码 <code class="mono">{{ editing.appCode }}</code> 不可修改——
+          它是权限码前缀。
+          <template v-if="editing.clientId">
+            客户端 ID <code class="mono">{{ editing.clientId }}</code> 也不可修改，
+            它已在接入方配置里写死。
+          </template>
+        </p>
+
+        <p v-if="!editing.clientId" class="note">
+          这个应用<strong>不走 OAuth 客户端接入</strong>（用会话登录），
+          所以没有回调地址、Scope 与密钥可配。
         </p>
 
         <p v-if="sharedWith.length > 0" class="note note-warn" role="alert">

@@ -96,13 +96,17 @@ public class AdminAppService {
         // 已经登记在 iam_app 里的 client_id，内置列表要跳过它们
         Set<String> claimed = new HashSet<>();
         for (AppRow a : managed) {
-            claimed.add(a.clientId());
+            // clientId 可为空（平台本体不走 OAuth 客户端）。空值不参与去重，
+            // 否则 null 会被当成"已占用"，把内置客户端全过滤掉
+            if (a.clientId() != null && !a.clientId().isBlank()) {
+                claimed.add(a.clientId());
+            }
         }
 
         List<AppView> out = new ArrayList<>(managed.size() + 4);
         for (AppRow a : managed) {
             out.add(AppView.of(a, apps.countRolesByCodePrefix(tenant, a.appCode()),
-                    clients.findByClientId(a.clientId())));
+                    lookupClient(a.clientId())));
         }
         out.addAll(builtinClients(claimed));
         return out;
@@ -170,7 +174,7 @@ public class AdminAppService {
         }
         return AppView.of(row, apps.countRolesByCodePrefix(
                 properties.getTenant(), row.appCode()),
-                clients.findByClientId(row.clientId()));
+                lookupClient(row.clientId()));
     }
 
     /**
@@ -267,7 +271,7 @@ public class AdminAppService {
         AppType type = input.appType() == null || input.appType().isBlank()
                 ? current.appType() : parseType(input.appType());
 
-        RegisteredClient client = clients.findByClientId(current.clientId());
+        RegisteredClient client = lookupClient(current.clientId());
 
         // 回调地址：给了就用给的，没给就沿用当前的
         String redirectUri = input.redirectUri() == null
@@ -292,8 +296,7 @@ public class AdminAppService {
         } else {
             // 客户端被手工删了：应用记录还在，但换不了令牌。
             // 说出来而不是静默成功——管理员以为改好了，实际那个应用是坏的
-            log.warn("应用 {} 的客户端 {} 不存在，只更新了 iam_app 记录",
-                    current.appCode(), current.clientId());
+            log.info("应用 {} 没有 OAuth 客户端，只更新了 iam_app 记录", current.appCode());
         }
         log.info("更新应用：id={} appCode={} type={}", id, current.appCode(), type);
     }
@@ -369,10 +372,11 @@ public class AdminAppService {
         AppView row = get(id);
         apps.updateEnabled(properties.getTenant(), id, enabled);
 
-        RegisteredClient client = clients.findByClientId(row.clientId());
+        RegisteredClient client = lookupClient(row.clientId());
         if (client == null) {
-            log.warn("应用 {} 的客户端 {} 不存在，只更新了 iam_app 状态",
-                    row.appCode(), row.clientId());
+            // 平台本体（IAM 自己）没有客户端，停用只落 iam_app.enabled。
+            // 这**不影响**它能不能登录——它的会话不经过 OAuth 客户端
+            log.info("应用 {} 没有 OAuth 客户端，停用只更新 iam_app 状态", row.appCode());
             return;
         }
 
@@ -398,9 +402,11 @@ public class AdminAppService {
     @Transactional(rollbackFor = Exception.class)
     public String resetSecret(long id) {
         AppView row = get(id);
-        RegisteredClient client = clients.findByClientId(row.clientId());
+        RegisteredClient client = lookupClient(row.clientId());
         if (client == null) {
-            throw new IamAdminException("客户端不存在，无法重置密钥：" + row.clientId());
+            throw new IamAdminException(row.clientId() == null
+                    ? "「" + row.name() + "」不走 OAuth 客户端接入，没有密钥可重置"
+                    : "客户端不存在，无法重置密钥：" + row.clientId());
         }
         String secret = generateSecret();
         clients.save(RegisteredClient.from(client)
@@ -428,7 +434,7 @@ public class AdminAppService {
             throw new IamAdminException("请输入应用编码 " + row.appCode() + " 以确认删除");
         }
 
-        RegisteredClient client = clients.findByClientId(row.clientId());
+        RegisteredClient client = lookupClient(row.clientId());
         if (client != null) {
             long issued = apps.countAuthorizations(client.getId());
             if (issued > 0) {
@@ -485,6 +491,17 @@ public class AdminAppService {
             b.authorizationGrantType(DISABLED_GRANT);
         }
         return b.build();
+    }
+
+    /**
+     * 按 clientId 查客户端，**允许为空**。
+     *
+     * <p>平台本体（IAM 自己）不走 OAuth 客户端接入——它用会话登录，
+     * 没有 client_id。直接 {@code findByClientId(null)} 在部分实现里会抛，
+     * 所以统一走这里。
+     */
+    private RegisteredClient lookupClient(String clientId) {
+        return clientId == null || clientId.isBlank() ? null : clients.findByClientId(clientId);
     }
 
     // ── 校验与工具 ──

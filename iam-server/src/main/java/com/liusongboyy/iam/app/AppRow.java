@@ -18,6 +18,7 @@ public record AppRow(
         String name,
         String description,
         String appType,
+        /** 可为空：平台本体（IAM 自己）不走 OAuth 客户端接入。 */
         String clientId,
         boolean enabled,
         String owner,

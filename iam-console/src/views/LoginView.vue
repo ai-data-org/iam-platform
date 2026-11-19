@@ -7,11 +7,11 @@ import { session } from '../composables/useSession'
 import { firstAllowedPath } from '../router'
 
 /**
- * 登录页。
+ * 登录页：统一身份入口。
  *
  * ## 它同时是授权码流程的一环
  *
- * 授权服务器在未认证时会把人送到 `/app/login?returnTo=/oauth2/authorize?...`。
+ * 授权服务器在未认证时会把人送到 `/iam/app/login?returnTo=/oauth2/authorize?...`。
  * 登录成功后必须**跳回 returnTo**，否则授权码流程就断在这里——
  * 用户看到的是"登录成功了但没进系统"。
  *
@@ -19,11 +19,13 @@ import { firstAllowedPath } from '../router'
  *
  * 登录接口只建立服务端会话（SESSION Cookie）。令牌由授权码流程签发。
  *
- * ## 版式
+ * ## 版式：左「平台说明」，右「登录卡」
  *
- * 样张 C（`.scratch/ui-redesign/c-friendly.html`）：浅蓝灰底 + 双色渐变，
- * 左侧是问数结果预览、右侧是登录卡。左侧只是示意，不接真实接口——
- * 它的作用是让人在一秒内明白"登录进来能做什么"，不该为了它多打一次查询。
+ * 左边**不再展示问数的问数效果预览**。IAM 现在是独立平台，接入的不止问数
+ * （还有数据质量平台）。在登录页上给某一个接入应用做广告，会让新用户
+ * 以为"这个账号只能用来问数"。
+ *
+ * 换成平台自己的说明：它是谁、管什么、谁在用它。这三件事对新老用户都有用。
  */
 const route = useRoute()
 const router = useRouter()
@@ -110,53 +112,88 @@ onMounted(async () => {
     error.value = `初始化失败：${errorMessage(e)}`
   }
 })
+
+/** 左侧说明里列的能力。写静态内容：它不依赖任何接口，登录页不该有额外请求。 */
+const capabilities = [
+  {
+    k: 'org',
+    title: '组织与兼岗',
+    desc: '一个人可以属于多个组织，数据权限取并集',
+  },
+  {
+    k: 'role',
+    title: '角色与功能权限',
+    desc: '页面、按钮、接口逐项控制，按应用划分',
+  },
+  {
+    k: 'data',
+    title: '数据权限',
+    desc: '按组织层级下发可见范围，行级与列级',
+  },
+  {
+    k: 'sso',
+    title: '单点登录',
+    desc: '一次登录，进入所有接入的应用',
+  },
+]
 </script>
 
 <template>
   <main class="login">
-    <div class="glow glow-a" aria-hidden="true" />
-    <div class="glow glow-b" aria-hidden="true" />
+    <div class="grid-bg" aria-hidden="true" />
 
-    <header class="lg-top">
-      <span class="logo" aria-hidden="true">问</span>
-      <span class="wordmark">问数</span>
-      <small class="mono">CHATDATA AGENT</small>
+    <header class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 3 4.5 7v10L12 21l7.5-4V7L12 3Z"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+          />
+          <circle cx="12" cy="12" r="2.6" fill="currentColor" />
+        </svg>
+      </span>
+      <div class="brand-text">
+        <b>账号中心</b>
+        <small class="mono">IAM PLATFORM</small>
+      </div>
     </header>
 
-    <section class="hero">
-      <span class="pill"><i aria-hidden="true" />账号中心 · 安全登录</span>
-      <h1>欢迎回来，<span>今天想查点什么？</span></h1>
-      <p>一个账号，连接你的组织、角色与数据权限。</p>
-    </section>
+    <div class="layout">
+      <!-- 左：这个平台是什么 -->
+      <section class="intro">
+        <p class="eyebrow mono">统一身份 · 统一权限</p>
+        <h1>
+          一个账号，<br />
+          进入所有接入的系统。
+        </h1>
+        <p class="lede">
+          用户、组织、角色与数据权限都在这里维护。接入的应用不再各建一套账号，
+          离职时也只删一次。
+        </p>
 
-    <div class="cards">
-      <!-- 问数效果预览。刻意用静态内容：它的作用是"让人知道这是什么产品"，
-           不该为了它多打一次查询；也不该把真实数据放到登录页上 -->
-      <aside class="card chat" aria-hidden="true">
-        <div class="chat-head">
-          <b>问数助手</b>
-          <span>预览</span>
-        </div>
-        <div class="bubble me">上个月华东的有效保单保费合计是多少？</div>
-        <div class="bubble ai">
-          <small>已理解你的问题</small>
-          正在查询「华东 / 有效保单 / 上个月」…
-        </div>
-        <div class="answer">
-          <div class="val">627,604.<small>31</small></div>
-          <div class="cap">保费合计 · 环比 +12.4%</div>
-          <div class="mini-bars">
-            <i style="height: 40%" /><i style="height: 55%" /><i style="height: 47%" />
-            <i style="height: 68%" /><i style="height: 61%" /><i style="height: 84%" />
-            <i style="height: 74%" /><i style="height: 96%" />
-          </div>
-        </div>
-        <div class="chat-foot"><i aria-hidden="true" />已生成 SQL，可查看取数过程</div>
-      </aside>
+        <ul class="caps">
+          <li v-for="c in capabilities" :key="c.k">
+            <span class="cap-icon" :data-kind="c.k" aria-hidden="true" />
+            <div>
+              <b>{{ c.title }}</b>
+              <small>{{ c.desc }}</small>
+            </div>
+          </li>
+        </ul>
 
-      <section class="card form-card">
-        <h2>登录账号中心</h2>
-        <p class="sub">使用你的管理员或业务账号继续</p>
+        <p class="apps">
+          <span class="apps-label mono">已接入</span>
+          <span class="chip">问数</span>
+          <span class="chip">数据质量</span>
+        </p>
+      </section>
+
+      <!-- 右：登录卡 -->
+      <section class="card">
+        <h2>登录</h2>
+        <p class="sub">使用你的账号继续</p>
 
         <form class="form" @submit.prevent="submit">
           <label class="field">
@@ -166,6 +203,7 @@ onMounted(async () => {
               class="input"
               type="text"
               autocomplete="username"
+              autofocus
               :disabled="submitting"
             />
           </label>
@@ -192,8 +230,14 @@ onMounted(async () => {
                 autocomplete="off"
                 :disabled="submitting"
               />
-              <button type="button" class="captcha-box" title="点击换一张" @click="refreshCaptcha">
-                <img :src="captchaSrc" alt="验证码，点击换一张" />
+              <button
+                type="button"
+                class="captcha-box"
+                title="点击换一张"
+                aria-label="验证码，点击换一张"
+                @click="refreshCaptcha"
+              >
+                <img :src="captchaSrc" alt="" />
               </button>
             </div>
           </label>
@@ -201,13 +245,21 @@ onMounted(async () => {
           <p v-if="error" class="note note-danger" role="alert">{{ error }}</p>
 
           <button class="btn btn-primary submit" type="submit" :disabled="submitting">
-            {{ submitting ? '登录中…' : '登 录' }}
+            {{ submitting ? '登录中…' : '登录' }}
           </button>
         </form>
 
-        <p class="fine">登录即表示同意组织的安全策略 · 账号异常请联系管理员</p>
+        <p class="fine">
+          账号由管理员分配。忘记密码或账号异常，请联系组织管理员。
+        </p>
       </section>
     </div>
+
+    <footer class="foot mono">
+      <span>IAM Platform</span>
+      <span class="dot" aria-hidden="true">·</span>
+      <span>OAuth 2.1 · 不透明令牌</span>
+    </footer>
   </main>
 </template>
 
@@ -217,314 +269,283 @@ onMounted(async () => {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: var(--space-6) var(--space-5) var(--space-7);
+  padding: var(--space-6) clamp(20px, 5vw, 64px) var(--space-5);
+  background: var(--paper);
   overflow: hidden;
 }
 
-/* 背景的两团渐变光。只做氛围，不承载信息；低透明度避免影响文字对比度 */
-.glow {
+/*
+ * 背景网格。极淡的等距线，只给"这是一套基础设施"的氛围，不承载信息。
+ * 用 radial-gradient 遮罩让它从中部淡出——整屏铺满会显得吵。
+ */
+.grid-bg {
   position: absolute;
-  border-radius: 50%;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  opacity: 0.4;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 78%);
   pointer-events: none;
 }
 
-.glow-a {
-  width: 760px;
-  height: 760px;
-  left: -240px;
-  top: -300px;
-  background: radial-gradient(circle, rgba(0, 0, 0, 0.12), transparent 66%);
-}
-
-.glow-b {
-  width: 680px;
-  height: 680px;
-  right: -200px;
-  bottom: -320px;
-  background: radial-gradient(circle, rgba(0, 0, 0, 0.05), transparent 66%);
-}
-
-.lg-top {
+/* ── 品牌 ── */
+.brand {
   position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
-  align-self: flex-start;
-  gap: 10px;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  gap: 11px;
 }
 
-.logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--gradient-accent);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 800;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
-}
-
-.lg-top small {
-  margin-left: 4px;
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--ink-faint);
-}
-
-.hero {
-  position: relative;
-  z-index: 2;
-  max-width: 640px;
-  margin-top: var(--space-7);
-  text-align: center;
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  box-shadow: 0 4px 14px rgba(46, 58, 120, 0.07);
-  font-size: 11px;
-  color: var(--ink-soft);
-}
-
-.pill i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ok);
-}
-
-.hero h1 {
-  margin: 18px 0 0;
-  font-size: clamp(1.9rem, 1.2rem + 2.4vw, 2.8rem);
-  line-height: 1.24;
-  font-weight: 750;
-  letter-spacing: -0.02em;
-}
-
-.hero h1 span {
-  /* 不再加底色：黄底实看太跳。强调靠字重与断句，不靠颜色 */
-  color: var(--ink);
-}
-
-.hero p {
-  margin: 12px 0 0;
-  font-size: var(--text-sm);
-  color: var(--ink-soft);
-}
-
-.cards {
-  position: relative;
-  z-index: 2;
+.mark {
   display: grid;
-  grid-template-columns: 1fr 1.05fr;
-  gap: 26px;
-  width: min(980px, 100%);
-  margin-top: var(--space-6);
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--surface);
 }
 
-.card {
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+.mark svg {
+  width: 20px;
+  height: 20px;
 }
 
-/* ── 左侧预览 ── */
-.chat {
+.brand-text {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 26px 26px 24px;
+  line-height: 1.25;
 }
 
-.chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 2px;
-}
-
-.chat-head b {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.chat-head span {
-  font-size: 10px;
-  color: var(--ink-faint);
-}
-
-.bubble {
-  max-width: 86%;
-  padding: 11px 14px;
-  border-radius: 14px;
-  font-size: 12.5px;
-  line-height: 1.65;
-}
-
-.bubble.me {
-  align-self: flex-end;
-  background: var(--gradient-accent);
-  color: #fff;
-  border-bottom-right-radius: 4px;
-}
-
-.bubble.ai {
-  align-self: flex-start;
-  background: var(--surface-sunk);
-  color: var(--ink);
-  border-bottom-left-radius: 4px;
-}
-
-.bubble.ai small {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 9.5px;
-  color: var(--ink-faint);
-}
-
-.answer {
-  margin-top: 2px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #f7f8ff, #fff);
-}
-
-.answer .val {
-  font-family: var(--font-mono);
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-
-.answer .val small {
+.brand-text b {
   font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.brand-text small {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--ink-faint);
+}
+
+/* ── 主体：左说明 + 右登录 ── */
+.layout {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(340px, 420px);
+  align-items: center;
+  gap: clamp(32px, 6vw, 96px);
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: var(--space-6) 0;
+}
+
+/* ── 左：平台说明 ── */
+.intro {
+  max-width: 480px;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+}
+
+.intro h1 {
+  margin: 16px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 1.1rem + 2.2vw, 2.7rem);
+  line-height: 1.22;
+  font-weight: 760;
+  letter-spacing: -0.025em;
+}
+
+.lede {
+  margin: 16px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.75;
   color: var(--ink-soft);
 }
 
-.answer .cap {
-  margin-top: 6px;
-  font-size: 10px;
-  color: var(--ink-faint);
+.caps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 22px;
+  margin: 30px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.mini-bars {
+.caps li {
   display: flex;
-  align-items: flex-end;
-  gap: 5px;
-  height: 42px;
-  margin-top: 12px;
+  gap: 10px;
 }
 
-.mini-bars i {
-  flex: 1;
-  border-radius: 3px 3px 0 0;
-  background: linear-gradient(to top, var(--ink), hsl(0 0% 62%));
+.caps b {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
 }
 
-.chat-foot {
+.caps small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+/* 能力图标：几何形状而不是彩色图标。整站单色，形状承载语义 */
+.cap-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  opacity: 0.85;
+}
+
+.cap-icon[data-kind='org'] {
+  border-radius: 50% 50% 50% 2px;
+}
+
+.cap-icon[data-kind='role'] {
+  border-radius: 3px;
+  background: linear-gradient(to bottom right, var(--ink) 50%, transparent 50%);
+}
+
+.cap-icon[data-kind='data'] {
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 2px;
+}
+
+.cap-icon[data-kind='sso'] {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--paper);
+}
+
+.apps {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: auto;
-  padding-top: 6px;
+  gap: 8px;
+  margin: 30px 0 0;
+  flex-wrap: wrap;
+}
+
+.apps-label {
   font-size: 10px;
+  letter-spacing: 0.16em;
   color: var(--ink-faint);
+  text-transform: uppercase;
+  margin-right: 2px;
 }
 
-.chat-foot i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ok);
+.chip {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: 11.5px;
+  color: var(--ink-soft);
 }
 
-/* ── 右侧登录 ── */
-.form-card {
-  padding: 30px 32px 26px;
+/* ── 右：登录卡 ── */
+.card {
+  padding: clamp(24px, 3vw, 34px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 18px 44px -20px rgba(0, 0, 0, 0.18);
 }
 
-.form-card h2 {
+.card h2 {
   margin: 0;
-  font-size: 22px;
-  font-weight: 750;
+  font-size: 20px;
+  font-weight: 720;
   letter-spacing: -0.01em;
 }
 
-.form-card .sub {
-  margin: 7px 0 22px;
-  font-size: 12px;
+.card .sub {
+  margin: 6px 0 0;
+  font-size: 12.5px;
   color: var(--ink-soft);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 15px;
+  margin-top: 24px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--ink-soft);
 }
 
 .input {
-  height: 42px;
-  padding: 0 13px;
-  background: var(--surface-sunk);
+  width: 100%;
+  padding: 10px 12px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 13.5px;
+  color: var(--ink);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .input:focus {
   outline: none;
   border-color: var(--ink);
-  background: var(--surface);
-  box-shadow: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.input:disabled {
+  background: var(--surface-sunk);
+  color: var(--ink-faint);
 }
 
 .captcha-row {
   display: flex;
-  gap: 9px;
+  gap: 10px;
 }
 
 .captcha-row .input {
   flex: 1;
+  min-width: 0;
+  letter-spacing: 0.24em;
+  font-family: var(--font-mono);
 }
 
 .captcha-box {
-  display: grid;
-  place-items: center;
-  width: 108px;
-  height: 42px;
   flex: none;
+  width: 104px;
+  height: 42px;
   padding: 0;
-  overflow: hidden;
-  background: #f1f3ff;
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  overflow: hidden;
+  cursor: pointer;
 }
 
 .captcha-box img {
@@ -535,42 +556,65 @@ onMounted(async () => {
 }
 
 .submit {
+  margin-top: 6px;
   width: 100%;
-  height: 44px;
-  margin-top: 4px;
-  font-size: 13px;
-  letter-spacing: 0.08em;
+  padding: 11px 16px;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
 }
 
 .fine {
-  margin: 14px 0 0;
-  text-align: center;
-  font-size: 10.5px;
+  margin: 18px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
   color: var(--ink-faint);
 }
 
+/* ── 页脚 ── */
+.foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+
+.foot .dot {
+  opacity: 0.5;
+}
+
+/* ── 窄屏：单列，说明区收成一行标题 ── */
 @media (max-width: 860px) {
-  .login {
-    padding: var(--space-5) var(--space-4);
-  }
-
-  .hero {
-    margin-top: var(--space-6);
-  }
-
-  .cards {
+  .layout {
     grid-template-columns: 1fr;
-    gap: var(--space-4);
-    max-width: 520px;
+    gap: 28px;
+    align-items: start;
+    padding: var(--space-5) 0 var(--space-6);
   }
 
-  /* 窄屏隐藏预览：登录才是这一屏唯一的任务 */
-  .chat {
+  .intro {
+    max-width: none;
+  }
+
+  .intro h1 {
+    font-size: 1.6rem;
+  }
+
+  .lede,
+  .caps {
     display: none;
   }
 
-  .form-card {
-    padding: var(--space-5);
+  .apps {
+    margin-top: 16px;
+  }
+
+  .card {
+    width: 100%;
   }
 }
 </style>
