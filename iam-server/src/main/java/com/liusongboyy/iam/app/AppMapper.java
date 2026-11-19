@@ -74,6 +74,7 @@ public interface AppMapper {
     @Update("""
             UPDATE iam_app
             SET name = #{name}, description = #{description},
+                app_type = #{appType},
                 enabled = #{enabled}, owner = #{owner}
             WHERE id = #{id} AND tenant_id = #{tenant}
             """)
@@ -81,6 +82,7 @@ public interface AppMapper {
                @Param("id") long id,
                @Param("name") String name,
                @Param("description") String description,
+               @Param("appType") String appType,
                @Param("enabled") boolean enabled,
                @Param("owner") String owner);
 

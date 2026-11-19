@@ -101,7 +101,8 @@ public class AdminAppService {
 
         List<AppView> out = new ArrayList<>(managed.size() + 4);
         for (AppRow a : managed) {
-            out.add(AppView.of(a, apps.countRolesByCodePrefix(tenant, a.appCode())));
+            out.add(AppView.of(a, apps.countRolesByCodePrefix(tenant, a.appCode()),
+                    clients.findByClientId(a.clientId())));
         }
         out.addAll(builtinClients(claimed));
         return out;
@@ -123,8 +124,9 @@ public class AdminAppService {
                 continue;
             }
             AppType type = AppType.infer(c).orElse(AppType.SERVICE);
-            out.add(new AppView(fakeId--, "—", c.getClientName(), describeBuiltin(clientId),
-                    type, clientId, true, null, null, true, 0));
+            // 内置客户端一律显示为启用：它们由配置创建，停用要走配置
+            out.add(AppView.builtin(fakeId--, c.getClientName(), describeBuiltin(clientId),
+                    type, clientId, true, c));
         }
         return out;
     }
@@ -167,7 +169,8 @@ public class AdminAppService {
             throw new IamAdminException("应用不存在：id=" + id);
         }
         return AppView.of(row, apps.countRolesByCodePrefix(
-                properties.getTenant(), row.appCode()));
+                properties.getTenant(), row.appCode()),
+                clients.findByClientId(row.clientId()));
     }
 
     /**
@@ -226,22 +229,111 @@ public class AdminAppService {
     /**
      * 编辑。
      *
-     * <p><b>只改 {@code iam_app} 的展示字段，不碰客户端。</b>
-     * 改回调地址、scope 这些协议配置属于另一个动作——它们会立刻影响
-     * 正在跑的授权流程，而"改个显示名"不该有那种副作用。
+     * <h2>能改什么，不能改什么</h2>
+     *
+     * <table>
+     *   <tr><th>字段</th><th>能改</th><th>为什么</th></tr>
+     *   <tr><td>{@code appCode}</td><td>❌</td>
+     *       <td>权限码前缀。改了等于该应用所有已分配的权限静默失效</td></tr>
+     *   <tr><td>{@code clientId}</td><td>❌</td>
+     *       <td>已在接入方配置里写死。改了对方立刻换不到令牌，而且错误是
+     *           {@code invalid_client}——看不出是"我们这边改名了"</td></tr>
+     *   <tr><td>名称 / 说明 / 负责人 / 启用</td><td>✅</td><td>纯展示</td></tr>
+     *   <tr><td>{@code appType}</td><td>✅</td><td>改类型会重建客户端的 grant types</td></tr>
+     *   <tr><td>回调地址 / Scope</td><td>✅</td><td>协议配置</td></tr>
+     * </table>
+     *
+     * <h2>改类型与协议配置要动客户端</h2>
+     *
+     * <p>它们存在 {@code oauth2_registered_client} 里，不是 {@code iam_app} 的列。
+     * 所以这里重建客户端——保留 id 与密钥，其余按新类型展开。
+     *
+     * <p><b>密钥不换。</b>接入方那边配的是旧密钥，改类型时顺手换掉会让
+     * 一次"改个配置"变成"对方要重新部署"。
+     *
+     * <p><b>改类型时清空回调地址的判断要重新做。</b>从 SERVICE 改成 WEB_APP
+     * 就必须填回调地址，否则客户端建不出来（Spring 会抛
+     * {@code redirectUris cannot be empty}），而那个报错完全指不到"类型变了"。
      */
     @Transactional(rollbackFor = Exception.class)
     public void update(long id, AppInputs.AppUpdate input) {
         AppView current = get(id);
-        String name = input.name() == null || input.name().isBlank()
-                ? current.name() : input.name().trim();
 
+        String name = blankToNull(input.name()) == null ? current.name() : input.name().trim();
+        String description = input.description() == null
+                ? current.description() : blankToNull(input.description());
+        String owner = input.owner() == null ? current.owner() : blankToNull(input.owner());
         boolean nextEnabled = input.enabled() == null ? current.enabled() : input.enabled();
-        apps.update(properties.getTenant(), id, name,
-                input.description() == null ? current.description() : blankToNull(input.description()),
-                nextEnabled,
-                input.owner() == null ? current.owner() : blankToNull(input.owner()));
-        log.info("更新应用：id={} appCode={}", id, current.appCode());
+        AppType type = input.appType() == null || input.appType().isBlank()
+                ? current.appType() : parseType(input.appType());
+
+        RegisteredClient client = clients.findByClientId(current.clientId());
+
+        // 回调地址：给了就用给的，没给就沿用当前的
+        String redirectUri = input.redirectUri() == null
+                ? current.redirectUri() : input.redirectUri().trim();
+        // scope：给了就用给的，没给就沿用当前的
+        List<String> scopes = input.scopes() == null
+                ? current.scopes() : input.scopes().stream().filter(s -> !s.isBlank()).toList();
+
+        // 类型需要回调地址时必须有一个——不管是新填的还是沿用的。
+        // 这个判断放在这里而不是只放在 create：从 SERVICE 改成 WEB_APP 时
+        // 回调地址是空的，不拦就会在 build() 里抛一句与类型无关的话
+        if (type.needsRedirectUri() && (redirectUri == null || redirectUri.isBlank())) {
+            throw new IamAdminException(
+                    "改成「" + type.label() + "」必须填回调地址");
+        }
+
+        apps.update(properties.getTenant(), id, name, description, type.name(),
+                nextEnabled, owner);
+
+        if (client != null) {
+            clients.save(applyConfig(client, type, nextEnabled, redirectUri, scopes));
+        } else {
+            // 客户端被手工删了：应用记录还在，但换不了令牌。
+            // 说出来而不是静默成功——管理员以为改好了，实际那个应用是坏的
+            log.warn("应用 {} 的客户端 {} 不存在，只更新了 iam_app 记录",
+                    current.appCode(), current.clientId());
+        }
+        log.info("更新应用：id={} appCode={} type={}", id, current.appCode(), type);
+    }
+
+    /**
+     * 把类型与协议配置写回客户端，保留 id 与密钥。
+     *
+     * <p>为什么是重建而不是改：{@code RegisteredClient.from(client)} 之后调
+     * {@code authorizationGrantType(...)} / {@code redirectUri(...)} 都是**追加**，
+     * 不是替换——旧值会留着。要移除必须重建。
+     *
+     * <p>停用状态下不展开真实 grant types：那会让「停用」在编辑一次之后失效。
+     */
+    private static RegisteredClient applyConfig(RegisteredClient client, AppType type,
+                                                boolean enabled, String redirectUri,
+                                                List<String> scopes) {
+        RegisteredClient.Builder b = RegisteredClient.withId(client.getId())
+                .clientId(client.getClientId())
+                // 密钥原样保留：改配置不该让接入方重新部署
+                .clientSecret(client.getClientSecret())
+                .clientName(client.getClientName())
+                .clientAuthenticationMethods(m -> m.addAll(client.getClientAuthenticationMethods()))
+                .clientSettings(client.getClientSettings())
+                .tokenSettings(type.tokenSettings());
+
+        for (String s : type.effectiveScopes(scopes)) {
+            b.scope(s);
+        }
+        if (redirectUri != null && !redirectUri.isBlank()) {
+            b.redirectUri(redirectUri);
+        }
+
+        if (enabled) {
+            for (AuthorizationGrantType gt : type.grantTypes()) {
+                b.authorizationGrantType(gt);
+            }
+        } else {
+            b.authorizationGrantType(DISABLED_GRANT);
+        }
+        return b.build();
     }
 
     /**

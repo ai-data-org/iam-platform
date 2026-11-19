@@ -330,8 +330,105 @@ class AdminAppServiceTest {
         @DisplayName("内置客户端（负 id）不能编辑")
         void cannotEditBuiltin() {
             assertThatThrownBy(() -> service.update(-1L,
-                    new AppInputs.AppUpdate("x", null, null, null)))
+                    new AppInputs.AppUpdate("x", null, null, null, null, null, null)))
                     .hasMessageContaining("内置");
+        }
+
+        @Test
+        @DisplayName("★ 能改类型、回调地址、scope——不只是显示名")
+        void canEditProtocolConfig() {
+            when(apps.selectById(anyString(), eq(1L))).thenReturn(row("ask", "ask-app"));
+            when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
+            when(clients.findByClientId("ask-app")).thenReturn(
+                    RegisteredClient.withId("c1").clientId("ask-app")
+                            .clientSecret("{bcrypt}hash")
+                            .clientName("问数")
+                            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                            .redirectUri("http://old/cb")
+                            .scope("ask.read")
+                            .build());
+
+            service.update(1L, new AppInputs.AppUpdate(
+                    "问数", "新说明", true, "admin",
+                    "SERVICE", null, List.of("iam.principal")));
+
+            var saved = org.mockito.ArgumentCaptor.forClass(RegisteredClient.class);
+            verify(clients).save(saved.capture());
+            var c = saved.getValue();
+
+            assertThat(c.getAuthorizationGrantTypes())
+                    .as("类型从 WEB_APP 改成 SERVICE，grant types 要跟着换")
+                    .containsExactly(AuthorizationGrantType.CLIENT_CREDENTIALS);
+            assertThat(c.getScopes()).containsExactly("iam.principal");
+            assertThat(c.getClientSecret())
+                    .as("改配置不该换密钥——那会让接入方要重新部署")
+                    .isEqualTo("{bcrypt}hash");
+            assertThat(c.getId()).as("客户端主键不能变").isEqualTo("c1");
+        }
+
+        @Test
+        @DisplayName("★ 改成需要回调地址的类型却没给 → 拒绝，并说明原因")
+        void refusesTypeNeedingRedirectWithoutOne() {
+            when(apps.selectById(anyString(), eq(1L))).thenReturn(
+                    new AppRow(1L, "svc", "服务", null, "SERVICE", "svc-app",
+                            true, null, LocalDateTime.now()));
+            when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
+            when(clients.findByClientId("svc-app")).thenReturn(
+                    RegisteredClient.withId("c1").clientId("svc-app")
+                            .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                            .build());
+
+            assertThatThrownBy(() -> service.update(1L, new AppInputs.AppUpdate(
+                    null, null, null, null, "WEB_APP", "", null)))
+                    .as("不拦就会在 build() 里抛一句与类型无关的 redirectUris cannot be empty")
+                    .hasMessageContaining("回调地址");
+        }
+
+        @Test
+        @DisplayName("★ 回调地址与 scope 不传时沿用当前的，不是清空")
+        void keepsExistingConfigWhenOmitted() {
+            when(apps.selectById(anyString(), eq(1L))).thenReturn(row("ask", "ask-app"));
+            when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
+            when(clients.findByClientId("ask-app")).thenReturn(
+                    RegisteredClient.withId("c1").clientId("ask-app")
+                            .clientSecret("{bcrypt}hash")
+                            .clientName("问数")
+                            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                            .redirectUri("http://keep/cb")
+                            .scope("ask.read")
+                            .build());
+
+            // redirectUri=null、scopes=null 表示"不改"
+            service.update(1L, new AppInputs.AppUpdate(
+                    "新名字", null, true, null, null, null, null));
+
+            var saved = org.mockito.ArgumentCaptor.forClass(RegisteredClient.class);
+            verify(clients).save(saved.capture());
+            assertThat(saved.getValue().getRedirectUris()).contains("http://keep/cb");
+            assertThat(saved.getValue().getScopes()).contains("ask.read");
+        }
+
+        @Test
+        @DisplayName("★ 停用状态下编辑，不能把 grant types 恢复成真实的")
+        void staysDisabledAfterEdit() {
+            when(apps.selectById(anyString(), eq(1L))).thenReturn(
+                    new AppRow(1L, "ask", "问数", null, "WEB_APP", "ask-app",
+                            false, null, LocalDateTime.now()));
+            when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
+            when(clients.findByClientId("ask-app")).thenReturn(
+                    RegisteredClient.withId("c1").clientId("ask-app")
+                            .authorizationGrantType(AdminAppService.DISABLED_GRANT)
+                            .redirectUri("http://x/cb")
+                            .build());
+
+            service.update(1L, new AppInputs.AppUpdate(
+                    "改名", null, false, null, null, null, null));
+
+            var saved = org.mockito.ArgumentCaptor.forClass(RegisteredClient.class);
+            verify(clients).save(saved.capture());
+            assertThat(saved.getValue().getAuthorizationGrantTypes())
+                    .as("编辑一次就把停用解开，是最糟的那种 bug")
+                    .containsExactly(AdminAppService.DISABLED_GRANT);
         }
     }
 }

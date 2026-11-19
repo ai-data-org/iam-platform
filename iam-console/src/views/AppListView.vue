@@ -48,8 +48,35 @@ const createForm = ref({
 const createError = ref('')
 
 const editing = ref<AppView | null>(null)
-const editForm = ref({ name: '', description: '', enabled: true, owner: '' })
+const editForm = ref({
+  name: '',
+  description: '',
+  enabled: true,
+  owner: '',
+  appType: 'WEB_APP' as AppType,
+  redirectUri: '',
+  scopesText: '',
+})
 const editError = ref('')
+
+/** 编辑时选的类型是否需要回调地址。与新建用同一套判断。 */
+const editNeedsRedirect = computed(() =>
+  appTypeMeta(editForm.value.appType).needsRedirectUri,
+)
+
+/**
+ * 共用同一个客户端的其他应用。
+ *
+ * 一个客户端可以服务多个应用（问数与 IAM 管理台共用 chatdata-web-bff）。
+ * 类型、回调地址、Scope 都存在**客户端**上，所以改一个应用的配置会连带
+ * 影响另一个——而界面上完全看不出来。不提示的话，管理员改完 ask 的 Scope，
+ * 过一会儿发现 iam 登录不上，会去查 IAM 的代码。
+ */
+const sharedWith = computed(() => {
+  const cur = editing.value
+  if (!cur) return []
+  return apps.value.filter((a) => a.id !== cur.id && a.clientId === cur.clientId)
+})
 
 /** 刚建/刚重置的密钥。只在这里出现一次，关掉就没了。 */
 const revealed = ref<AppCreated | null>(null)
@@ -133,6 +160,9 @@ function openEdit(app: AppView): void {
     description: app.description ?? '',
     enabled: app.enabled,
     owner: app.owner ?? '',
+    appType: app.appType,
+    redirectUri: app.redirectUri ?? '',
+    scopesText: (app.scopes ?? []).join(','),
   }
   editError.value = ''
 }
@@ -142,7 +172,18 @@ async function submitEdit(): Promise<void> {
   busy.value = true
   editError.value = ''
   try {
-    await updateApp(editing.value.id, { ...editForm.value })
+    await updateApp(editing.value.id, {
+      name: editForm.value.name,
+      description: editForm.value.description,
+      enabled: editForm.value.enabled,
+      owner: editForm.value.owner,
+      appType: editForm.value.appType,
+      redirectUri: editForm.value.redirectUri,
+      scopes: editForm.value.scopesText
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    })
     editing.value = null
     notice.value = '应用已更新'
     await load()
@@ -435,22 +476,58 @@ function closeReveal(): void {
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
         <h2 id="edit-title" class="modal-title">编辑应用</h2>
         <p class="note">
-          应用编码 <code class="mono">{{ editing.appCode }}</code> 不可修改——
-          它是权限码前缀。
+          应用编码 <code class="mono">{{ editing.appCode }}</code> 与客户端 ID
+          <code class="mono">{{ editing.clientId }}</code> 不可修改——
+          前者是权限码前缀，后者已在接入方配置里写死。
+        </p>
+
+        <p v-if="sharedWith.length > 0" class="note note-warn" role="alert">
+          <strong>这个客户端与「{{ sharedWith.map((a) => a.name).join('」「') }}」共用。</strong>
+          类型、回调地址与 Scope 存在客户端上，改这里会同时影响它们。
         </p>
         <form class="form" @submit.prevent="submitEdit">
           <label class="field">
             <span class="field-label">显示名</span>
             <input v-model="editForm.name" class="input" required />
           </label>
+
+          <label class="field">
+            <span class="field-label">类型</span>
+            <select v-model="editForm.appType" class="input">
+              <option v-for="t in APP_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+            <small class="field-hint">
+              改类型会重建授权方式与令牌有效期。密钥保持不变。
+            </small>
+          </label>
+
+          <label v-if="editNeedsRedirect" class="field">
+            <span class="field-label">
+              回调地址 <em class="req">*</em>
+            </span>
+            <input
+              v-model="editForm.redirectUri"
+              class="input mono"
+              placeholder="http://127.0.0.1:8080/bff/callback"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Scope</span>
+            <input v-model="editForm.scopesText" class="input mono" placeholder="ask.read,ask.feedback" />
+            <small class="field-hint">逗号分隔。留空用类型默认值。</small>
+          </label>
+
           <label class="field">
             <span class="field-label">负责人</span>
             <input v-model="editForm.owner" class="input mono" />
           </label>
+
           <label class="field">
             <span class="field-label">说明</span>
             <input v-model="editForm.description" class="input" />
           </label>
+
           <label class="field field-inline">
             <input v-model="editForm.enabled" type="checkbox" />
             <span>启用</span>

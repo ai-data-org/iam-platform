@@ -148,13 +148,24 @@ public enum AppType {
                 .requireAuthorizationConsent(false)
                 .build());
 
-        b.tokenSettings(TokenSettings.builder()
-                // 不透明引用令牌。JWT 会把权限与组织写进令牌里，
-                // 而改权限要等令牌过期才生效——那对"撤销一个离职员工的权限"是不可接受的
+        b.tokenSettings(tokenSettings());
+        return b;
+    }
+
+    /**
+     * 这个类型的令牌设置。
+     *
+     * <p>单独抽出来是因为编辑时要复用：改配置不该顺手把 TTL 改回默认值，
+     * 但类型变了 TTL 又该跟着变（比如从 Web 改成渠道，30 分钟该变 5 分钟）。
+     *
+     * <p>不透明引用令牌：JWT 会把权限与组织写进令牌里，而改权限要等令牌过期
+     * 才生效——那对"撤销一个离职员工的权限"是不可接受的。
+     */
+    public TokenSettings tokenSettings() {
+        return TokenSettings.builder()
                 .accessTokenFormat(OAuth2TokenFormat.REFERENCE)
                 .accessTokenTimeToLive(tokenTtl())
-                .build());
-        return b;
+                .build();
     }
 
     /**

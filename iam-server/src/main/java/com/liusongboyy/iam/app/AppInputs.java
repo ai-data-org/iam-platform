@@ -38,17 +38,28 @@ public final class AppInputs {
     /**
      * 编辑。
      *
-     * <p><b>没有 {@code appCode}</b>：它是权限码前缀，不可改。
-     * 也不含回调地址与 scope——改那些会立刻影响正在跑的授权流程，
-     * 而"改个显示名"不该有那种副作用。
+     * <p><b>没有 {@code appCode} 与 {@code clientId}</b>：
      *
-     * @param enabled 为 null 表示不改
+     * <ul>
+     *   <li>{@code appCode} 是权限码前缀，改了等于该应用所有已分配的权限静默失效</li>
+     *   <li>{@code clientId} 已在接入方配置里写死，改了对方立刻换不到令牌，
+     *       而且错误是 {@code invalid_client}——看不出是"我们这边改名了"</li>
+     * </ul>
+     *
+     * <p>其余字段都可以改。为 null 表示"不改"，与空串（表示清空）分开。
+     *
+     * @param appType     {@code AppType} 的名字。改了会重建客户端的 grant types
+     * @param redirectUri 回调地址。类型不需要时传空串即可
+     * @param scopes      scope 列表。为 null 表示沿用当前的
      */
     public record AppUpdate(
             String name,
             String description,
             Boolean enabled,
-            String owner
+            String owner,
+            String appType,
+            String redirectUri,
+            List<String> scopes
     ) {
     }
 

@@ -28,6 +28,10 @@ export interface AppView {
    */
   builtin: boolean
   roleCount: number
+  /** 回调地址。类型不需要时为空串。存在客户端里，不在 iam_app 表里。 */
+  redirectUri: string
+  /** 该客户端能申请的 scope。同样存在客户端里。 */
+  scopes: string[]
 }
 
 export interface AppCreateForm {
@@ -41,11 +45,20 @@ export interface AppCreateForm {
   owner: string
 }
 
+/**
+ * 编辑入参。
+ *
+ * **没有 appCode 与 clientId**：前者是权限码前缀，后者已在接入方配置里写死。
+ * 其余都能改——建错了不该只能删了重建。
+ */
 export interface AppUpdateForm {
   name: string
   description: string
   enabled: boolean
   owner: string
+  appType: AppType
+  redirectUri: string
+  scopes: string[]
 }
 
 /** 新建结果：**明文密钥只在这里出现一次**。 */
