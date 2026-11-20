@@ -286,13 +286,6 @@ async function onPermissionsSaved(count: number): Promise<void> {
 </template>
 
 <style scoped>
-.table-card {
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-
 .data {
   width: 100%;
   border-collapse: collapse;
@@ -320,7 +313,7 @@ async function onPermissionsSaved(count: number): Promise<void> {
 }
 
 .data tbody tr:hover td {
-  background: #fafbff;
+  background: var(--accent-soft);
 }
 
 .role-cell {
@@ -356,8 +349,8 @@ async function onPermissionsSaved(count: number): Promise<void> {
 }
 
 .cat-data {
-  background: #f3edff;
-  color: #6d3fd6;
+  background: var(--surface-sunk);
+  color: var(--ink-soft);
 }
 
 .perm {

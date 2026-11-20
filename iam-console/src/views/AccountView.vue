@@ -246,8 +246,8 @@ function goAsk(): void {
 }
 
 .tag-on {
-  background: #d1fae5;
-  color: #047857;
+  background: var(--ok-soft);
+  color: var(--ok-ink);
 }
 
 .meta {
@@ -294,9 +294,9 @@ function goAsk(): void {
 }
 
 .note-ok {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #047857;
+  background: var(--ok-soft);
+  border: 1px solid var(--ok);
+  color: var(--ok-ink);
   border-radius: 9px;
   padding: 10px 14px;
   margin: 0 0 var(--space-4);

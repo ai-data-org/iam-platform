@@ -569,13 +569,6 @@ async function submitPassword(): Promise<void> {
 </template>
 
 <style scoped>
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
 .stat {
   display: flex;
   flex-direction: column;
@@ -606,13 +599,6 @@ async function submitPassword(): Promise<void> {
 
 .stat-meta.ok {
   color: var(--ok);
-}
-
-.table-card {
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
 }
 
 .toolbar {
@@ -742,7 +728,7 @@ async function submitPassword(): Promise<void> {
 }
 
 .data tbody tr:hover td {
-  background: #fafbff;
+  background: var(--accent-soft);
 }
 
 .user-cell {
@@ -765,10 +751,11 @@ async function submitPassword(): Promise<void> {
   font-weight: 700;
 }
 
-/* 双色轮换，让长列表里的头像不至于一片同色——纯装饰，不表达状态 */
+/* 交替轮换，让长列表里的头像不至于一片同色——纯装饰，不表达状态。
+   用**明度差**而不是色相：整站单色，彩色头像会让表格看起来像不同系统拼起来的 */
 .data tbody tr:nth-child(even) .avatar {
-  background: linear-gradient(135deg, #ece4ff, #f6f2ff);
-  color: #7a4ce0;
+  background: var(--ink);
+  color: var(--surface);
 }
 
 .user-text {
@@ -818,8 +805,8 @@ async function submitPassword(): Promise<void> {
 }
 
 .role-data {
-  background: #f3edff;
-  color: #6d3fd6;
+  background: var(--surface-sunk);
+  color: var(--ink-soft);
 }
 
 .state {
@@ -835,7 +822,7 @@ async function submitPassword(): Promise<void> {
 
 .state.on {
   background: var(--ok-soft);
-  color: #07864a;
+  color: var(--ink-soft);
 }
 
 .acts {
@@ -901,12 +888,6 @@ async function submitPassword(): Promise<void> {
   gap: var(--space-2);
   font-size: var(--text-sm);
   cursor: pointer;
-}
-
-@media (max-width: 960px) {
-  .stats {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
 @media (max-width: 560px) {

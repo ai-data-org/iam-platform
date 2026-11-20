@@ -283,6 +283,30 @@ input, textarea, select {
   letter-spacing: -0.02em;
 }
 
+/*
+ * 窄屏：标题与按钮从"左右并排"改成"上下堆叠"。
+ *
+ * `align-items: flex-end` + 长描述在手机上会把按钮挤到很奇怪的位置
+ * （之前应用页就踩过：描述换行两行，按钮吊在下面）。
+ * 手机上一律改成堆叠，按钮占满宽度——那是拇指最容易点到的形状。
+ */
+@media (max-width: 640px) {
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .page-head .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .page-title {
+    font-size: 1.35rem;
+  }
+}
+
 .page-head .sub {
   max-width: 64ch;
   margin-top: var(--space-2);
@@ -402,8 +426,62 @@ input, textarea, select {
   font-size: var(--text-sm);
 }
 
+/*
+ * grid / flex 子项默认 `min-width: auto`——它**不会小于内容的最小宽度**。
+ *
+ * 表格里有 `white-space: nowrap` 的单元格，于是表格撑开 .table-card，
+ * .table-card 撑开 .content，最后整个页面比视口还宽。表现是手机上
+ * 页面可以左右拖动、顶部导航被挤出屏幕。
+ *
+ * `min-width: 0` 让子项可以真正收缩到容器宽度，横向滚动交给
+ * .table-card 自己的 overflow-x。
+ */
+.content,
+.table-card,
+.shell > * {
+  min-width: 0;
+}
+
+/* ── 统计卡片 ──
+ * 管理页顶部的四个数字。桌面四列，平板两列，手机一列。
+ *
+ * 曾经在 UserListView 与 OrgListView 各写一份完全一样的定义。
+ */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 1024px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
 /* ── 表格 ──
- * 三个管理页共用；不要再在页面里复制一份，改一处要改四遍。 */
+ * 四个管理页共用；不要再在页面里复制一份，改一处要改四遍。
+ *
+ * 曾经每个页面各写一份 `.table-card`（三处内容一模一样），而
+ * AppListView 干脆没写——结果它的表格行之间有空隙、圆角也不一样。
+ * 现在统一在这里。
+ */
+.table-card {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  /* hidden 会在圆角处裁掉滚动条；用 auto 兼顾圆角与横向滚动 */
+  overflow: hidden;
+}
+
 .table-wrap {
   overflow-x: auto;
   background: var(--surface);
@@ -423,6 +501,41 @@ input, textarea, select {
   text-align: left;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
+}
+
+/*
+ * 窄屏：表格横向滚动，而不是把列挤扁。
+ *
+ * `nowrap` 是刻意的——角色码、客户端 id、时间这些内容换行后会变得
+ * 极难读（一个 id 断成三行）。所以手机上的正确做法是让表格**滚动**，
+ * 而不是让它自适应压缩。
+ *
+ * 配套要给 `.table-card` 一个 `overflow-x: auto`（它已经有 overflow:hidden，
+ * 这里覆盖成 auto）与 `-webkit-overflow-scrolling: touch`，
+ * 否则 iOS 上的滚动会有明显卡顿。
+ */
+@media (max-width: 860px) {
+  .table-card {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data {
+    /* 保证表格不会为了适应容器而挤压单元格 */
+    min-width: 640px;
+  }
+
+  .data th,
+  .data td {
+    padding: 0.65rem 0.85rem;
+  }
+
+  /* 表头在滚动时贴顶，长表格里也能知道每列是什么 */
+  .data thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }
 
 .data th {
@@ -513,6 +626,31 @@ input, textarea, select {
   box-shadow: var(--shadow-lg);
 }
 
+/*
+ * 手机上的弹窗：贴边、满高、圆角只留顶部。
+ *
+ * `place-items: center` + 88dvh 在手机上会留出很怪的上下空隙，
+ * 而且表单字段多时滚动区域太小。贴底更像原生 sheet。
+ */
+@media (max-width: 640px) {
+  .modal-mask {
+    padding: 0;
+    place-items: end stretch;
+  }
+
+  .modal {
+    max-width: none;
+    max-height: 92dvh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-bottom: none;
+    padding: 1.25rem var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+  }
+
+  .two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .modal-title {
   margin-bottom: var(--space-4);
   font-family: var(--font-display);
@@ -529,7 +667,7 @@ input, textarea, select {
 
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 }
 

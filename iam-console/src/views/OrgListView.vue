@@ -505,13 +505,6 @@ async function toggleEnabled(org: OrgView): Promise<void> {
 </template>
 
 <style scoped>
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
 .stat {
   display: flex;
   flex-direction: column;
@@ -542,13 +535,6 @@ async function toggleEnabled(org: OrgView): Promise<void> {
 
 .stat-meta.ok {
   color: var(--ok);
-}
-
-.table-card {
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
 }
 
 .toolbar {
@@ -666,7 +652,7 @@ async function toggleEnabled(org: OrgView): Promise<void> {
 }
 
 .data tbody tr:hover td {
-  background: #fafbff;
+  background: var(--accent-soft);
 }
 
 .tree-cell {

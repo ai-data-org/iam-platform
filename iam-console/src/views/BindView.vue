@@ -153,7 +153,7 @@ function channelLabel(channel: string | undefined): string {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(46, 58, 120, 0.08);
+  box-shadow: var(--shadow);
   text-align: center;
 }
 
@@ -170,8 +170,8 @@ function channelLabel(channel: string | undefined): string {
 }
 
 .mark.ok {
-  background: color-mix(in srgb, #19a974 16%, transparent);
-  color: #0f7a52;
+  background: var(--ok-soft);
+  color: var(--ok-ink);
 }
 
 .page-title {
