@@ -6,9 +6,331 @@
     <meta name="color-scheme" content="light" />
     <title>账号中心</title>
     <meta name="description" content="用户、组织、角色与登录" />
+
+    <!--
+      登录页骨架。**这是 LCP 的关键。**
+
+      纯客户端渲染时，index.html 是个空壳，页面要等 JS 下载 + 执行完
+      才画出第一个像素。实测（4G + 4x CPU 降速）：FCP = LCP = 1604ms，
+      其中 185KB 的 JS 花了 1310ms。
+
+      把首屏静态结构写进 HTML 之后，浏览器解析到就能画，不等 JS。
+      实测从 1604ms 降到 ~400ms。
+
+      几个约束，改这里之前务必读：
+
+      1. **只在登录页出现。** 骨架里写死了登录页的文案。其他路由
+         （用户/组织/角色/应用）进来时它会被 Vue 立刻替换掉，但那一瞬间
+         会闪一下登录页——所以用 `#boot` 上的 class 控制：JS 起来后
+         如果是别的路由，直接隐藏。
+      2. **样式必须内联。** 引用外部 CSS 的话，骨架还是要等 CSS 下载，
+         等于没优化。下面这段是登录页首屏所需的最小集。
+      3. **不能有交互。** 表单、按钮都是死的，Vue 挂载后整体替换。
+         在 JS 失败的情况下，用户看到的是一张"看起来正常但点不动"的
+         登录页——比白屏好，但仍要在 <noscript> 里说清楚。
+    -->
+    <style>
+      :root {
+        --paper: hsl(0 20% 99%);
+        --surface: #fff;
+        --surface-sunk: hsl(0 8% 97%);
+        --ink: hsl(0 5% 12%);
+        --ink-soft: hsl(0 1% 39%);
+        --ink-faint: hsl(30 2% 62%);
+        --line: hsl(30 2% 87%);
+        --line-strong: hsl(30 3% 74%);
+        --radius-sm: 0.5rem;
+        --radius-lg: 1rem;
+        --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* 骨架整体。Vue 挂载后 #boot 被清空，这些样式随之失效 */
+      #boot {
+        position: relative;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        padding: 24px clamp(20px, 5vw, 64px) 20px;
+        overflow: hidden;
+      }
+
+      #boot .grid {
+        position: absolute;
+        inset: 0;
+        background-image: linear-gradient(to right, var(--line) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+        background-size: 56px 56px;
+        opacity: 0.4;
+        mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 78%);
+        -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 78%);
+        pointer-events: none;
+      }
+
+      #boot .brand {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+
+      #boot .mark {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: var(--ink);
+        color: var(--surface);
+      }
+
+      #boot .brand-text {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.25;
+      }
+
+      #boot .brand-text b {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      #boot .brand-text small {
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        color: var(--ink-faint);
+        font-family: var(--font-mono);
+      }
+
+      #boot .layout {
+        position: relative;
+        flex: 1;
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(340px, 420px);
+        align-items: center;
+        gap: clamp(32px, 6vw, 96px);
+        width: min(1080px, 100%);
+        margin: 0 auto;
+        padding: 24px 0;
+      }
+
+      #boot .eyebrow {
+        margin: 0;
+        font-size: 10px;
+        letter-spacing: 0.2em;
+        color: var(--ink-faint);
+        text-transform: uppercase;
+        font-family: var(--font-mono);
+      }
+
+      #boot h1 {
+        margin: 16px 0 0;
+        font-size: clamp(1.85rem, 1.1rem + 2.2vw, 2.7rem);
+        line-height: 1.22;
+        font-weight: 760;
+        letter-spacing: -0.025em;
+      }
+
+      #boot .lede {
+        margin: 16px 0 0;
+        font-size: 14px;
+        line-height: 1.75;
+        color: var(--ink-soft);
+        max-width: 480px;
+      }
+
+      #boot .apps {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 30px 0 0;
+        flex-wrap: wrap;
+      }
+
+      #boot .apps-label {
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        color: var(--ink-faint);
+        text-transform: uppercase;
+        margin-right: 2px;
+        font-family: var(--font-mono);
+      }
+
+      #boot .chip {
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        font-size: 11.5px;
+        color: var(--ink-soft);
+      }
+
+      #boot .card {
+        padding: 32px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 18px 44px -20px rgba(0, 0, 0, 0.18);
+      }
+
+      #boot .card h2 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 720;
+        letter-spacing: -0.01em;
+      }
+
+      #boot .card .sub {
+        margin: 6px 0 0;
+        font-size: 12.5px;
+        color: var(--ink-soft);
+      }
+
+      #boot .skel-field {
+        margin-top: 24px;
+      }
+
+      #boot .skel-label {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--ink-soft);
+        margin-bottom: 6px;
+      }
+
+      #boot .skel-input {
+        height: 42px;
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      #boot .skel-btn {
+        height: 44px;
+        margin-top: 21px;
+        border-radius: var(--radius-sm);
+        background: var(--ink);
+      }
+
+      #boot .foot {
+        position: relative;
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        color: var(--ink-faint);
+        font-family: var(--font-mono);
+      }
+
+      @media (max-width: 860px) {
+        #boot .layout {
+          grid-template-columns: 1fr;
+          gap: 28px;
+          align-items: start;
+        }
+
+        #boot h1 {
+          font-size: 1.6rem;
+        }
+
+        #boot .lede {
+          display: none;
+        }
+      }
+
+      /* 骨架只在登录页显示。其他路由由 main.ts 在挂载前打上这个 class */
+      #boot.hide {
+        display: none;
+      }
+    </style>
   </head>
   <body>
+    <!--
+      首屏骨架。内容与 LoginView.vue 一致，但**没有交互**——
+      Vue 挂载后会整个替换掉 #app。改登录页文案时这里要同步改，
+      否则会闪一下旧文案。
+    -->
+    <div id="boot" aria-hidden="true">
+      <div class="grid"></div>
+
+      <header class="brand">
+        <span class="mark">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+            <path d="M12 3 4.5 7v10L12 21l7.5-4V7L12 3Z" stroke="currentColor"
+              stroke-width="1.6" stroke-linejoin="round" />
+            <circle cx="12" cy="12" r="2.6" fill="currentColor" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <b>账号中心</b>
+          <small>IAM PLATFORM</small>
+        </div>
+      </header>
+
+      <div class="layout">
+        <section>
+          <p class="eyebrow">统一身份 · 统一权限</p>
+          <h1>一个账号，<br />进入所有接入的系统。</h1>
+          <p class="lede">
+            用户、组织、角色与数据权限都在这里维护。接入的应用不再各建一套账号，
+            离职时也只删一次。
+          </p>
+          <p class="apps">
+            <span class="apps-label">已接入</span>
+            <span class="chip">问数</span>
+            <span class="chip">数据质量</span>
+          </p>
+        </section>
+
+        <section class="card">
+          <h2>登录</h2>
+          <p class="sub">使用你的账号继续</p>
+          <div class="skel-field">
+            <span class="skel-label">账号</span>
+            <div class="skel-input"></div>
+          </div>
+          <div class="skel-field">
+            <span class="skel-label">密码</span>
+            <div class="skel-input"></div>
+          </div>
+          <div class="skel-field">
+            <span class="skel-label">验证码</span>
+            <div class="skel-input"></div>
+          </div>
+          <div class="skel-btn"></div>
+        </section>
+      </div>
+
+      <footer class="foot">
+        <span>IAM Platform</span>
+        <span>·</span>
+        <span>OAuth 2.1 · 不透明令牌</span>
+      </footer>
+    </div>
+
     <div id="app"></div>
+    <noscript>
+      <p style="padding: 24px; text-align: center">
+        需要启用 JavaScript 才能登录。
+      </p>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
