@@ -30,16 +30,31 @@ class EffectivePermissionResolverTest {
 
     private UserMapper users;
     private RolePermissionMapper rolePermissions;
+    private PermissionTreeService tree;
     private IamProperties properties;
     private EffectivePermissionResolver resolver;
+
+    /**
+     * 测试用的权限目录。
+     *
+     * <p>阶段 3 之前这是 {@code PermissionCatalog.allCodes()} 的静态方法，
+     * 现在从库读——但本测试验证的是**解析逻辑**（角色并集、停用角色、
+     * 未知码过滤），不是读库。所以这里给一个固定的码集合，
+     * 让测试与数据库解耦。
+     */
+    private static final Set<String> KNOWN_CODES = Set.of(
+            "ask.ui.charts", "ask.admin.feedback", "ask.admin.models",
+            "iam.users", "iam.roles.permissions");
 
     @BeforeEach
     void setUp() {
         users = mock(UserMapper.class);
         rolePermissions = mock(RolePermissionMapper.class);
+        tree = mock(PermissionTreeService.class);
+        when(tree.allCodes()).thenReturn(KNOWN_CODES);
         properties = new IamProperties();
         properties.getFunctionalPermissions().setCacheSeconds(5);
-        resolver = new EffectivePermissionResolver(users, rolePermissions, properties);
+        resolver = new EffectivePermissionResolver(users, rolePermissions, tree, properties);
     }
 
     @Test
@@ -58,8 +73,8 @@ class EffectivePermissionResolverTest {
     void builtinSuperSkipsDatabase() {
         when(users.selectRoleCodes(7L)).thenReturn(List.of("super_admin"));
 
-        assertThat(resolver.resolve(USER)).isEqualTo(PermissionCatalog.allCodes());
-        // 连权限表都不该查：超管的权限来自代码，不是数据
+        assertThat(resolver.resolve(USER)).isEqualTo(KNOWN_CODES);
+        // 连权限表都不该查：超管的权限来自权限目录，不是角色配置
         verify(rolePermissions, never()).selectCodesByUser(anyLong());
     }
 
@@ -108,7 +123,7 @@ class EffectivePermissionResolverTest {
     @DisplayName("TTL 为 0 时不缓存：每次现查")
     void zeroTtlDisablesCache() {
         properties.getFunctionalPermissions().setCacheSeconds(0);
-        resolver = new EffectivePermissionResolver(users, rolePermissions, properties);
+        resolver = new EffectivePermissionResolver(users, rolePermissions, tree, properties);
         when(users.selectRoleCodes(7L)).thenReturn(List.of("分析师"));
         when(rolePermissions.selectCodesByUser(7L)).thenReturn(List.of("ask.ui.charts"));
 

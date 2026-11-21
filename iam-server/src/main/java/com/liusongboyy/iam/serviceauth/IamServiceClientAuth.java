@@ -65,6 +65,15 @@ public class IamServiceClientAuth {
     /** 解析外部身份所需。渠道用，比 {@link #SCOPE_PRINCIPAL} 窄得多。 */
     public static final String SCOPE_IDENTITY = "iam.identity";
 
+    /**
+     * 权限上报所需。
+     *
+     * <p>**不给 {@code iam.principal}**：那个能读全量用户目录，
+     * 而上报只需要写自己的权限清单。与 {@link #SCOPE_IDENTITY} 同一思路——
+     * 按用途分 scope，不共用一个大的。
+     */
+    public static final String SCOPE_PERMISSION_REPORT = "iam.permission.report";
+
     private final RegisteredClientRepository clients;
     private final PasswordEncoder passwordEncoder;
     private final OAuth2AuthorizationService authorizations;

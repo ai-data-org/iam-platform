@@ -29,6 +29,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private static final String[] SERVICE_PREFIXES = {
             "/iam/policy/**",
             "/iam/identity/**",
+            // 权限上报。同样不能裸奔：它写的是"哪些权限可以授予角色"
+            "/iam/permissions/**",
     };
 
     private final ClientCredentialInterceptor clientCredentials;

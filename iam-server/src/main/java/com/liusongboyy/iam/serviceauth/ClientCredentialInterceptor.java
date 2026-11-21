@@ -57,6 +57,7 @@ public class ClientCredentialInterceptor implements HandlerInterceptor {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("/iam/policy/", IamServiceClientAuth.SCOPE_PRINCIPAL);
         m.put("/iam/identity/", IamServiceClientAuth.SCOPE_IDENTITY);
+        m.put("/iam/permissions/", IamServiceClientAuth.SCOPE_PERMISSION_REPORT);
         return Map.copyOf(m);
     }
 

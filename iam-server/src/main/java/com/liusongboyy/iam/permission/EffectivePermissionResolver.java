@@ -39,15 +39,17 @@ public class EffectivePermissionResolver {
 
     private final UserMapper users;
     private final RolePermissionMapper rolePermissions;
+    private final PermissionTreeService tree;
     private final IamProperties properties;
     private final long ttlMillis;
 
     private final ConcurrentHashMap<Long, Entry> cache = new ConcurrentHashMap<>();
 
     public EffectivePermissionResolver(UserMapper users, RolePermissionMapper rolePermissions,
-                                      IamProperties properties) {
+                                      PermissionTreeService tree, IamProperties properties) {
         this.users = users;
         this.rolePermissions = rolePermissions;
+        this.tree = tree;
         this.properties = properties;
         this.ttlMillis = Math.max(0, properties.getFunctionalPermissions().getCacheSeconds() * 1000L);
     }
@@ -97,19 +99,19 @@ public class EffectivePermissionResolver {
 
         // 内置超管：不看库，直接全量。这是防锁死的那道保险
         if (roleCodes.contains(PermissionCatalog.BUILTIN_SUPER_ROLE)) {
-            return PermissionCatalog.allCodes();
+            return tree.allCodes();
         }
 
         Set<String> configured = new LinkedHashSet<>(rolePermissions.selectCodesByUser(user.id()));
         int granted = configured.size();
         // 目录里已经删掉的码不生效（历史数据可能残留）。不能只依赖保存时校验——
         // 删码之后库里就留着永远匹配不上的行
-        configured.retainAll(PermissionCatalog.allCodes());
+        configured.retainAll(tree.allCodes());
         if (configured.size() < granted) {
             log.debug("用户 {} 的权限里有 {} 个目录中不存在的码，已忽略",
                     user.username(), granted - configured.size());
         }
-        return PermissionCatalog.expand(roleCodes, configured);
+        return configured == null ? Set.of() : Set.copyOf(configured);
     }
 
     private record Entry(long expiresAt, Set<String> codes) {

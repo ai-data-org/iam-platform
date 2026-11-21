@@ -33,6 +33,8 @@ public class WebAppForwardController {
             // 应用管理。漏了的表现是：管理员在应用页按刷新就 404，
             // 而页内导航一切正常——开发时用 Vite dev server 发现不了
             "/iam/app/admin/apps",
+            // 权限审核。漏了的表现同样是刷新即 404
+            "/iam/app/admin/permissions",
             "/iam/app/admin/policies",
             // 渠道绑定页。不加这行，用户从飞书点进来后按刷新就是 404
             "/iam/app/bind",

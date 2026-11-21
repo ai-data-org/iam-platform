@@ -94,6 +94,13 @@ public interface AppMapper {
                       @Param("id") long id,
                       @Param("enabled") boolean enabled);
 
+    /** 记录一次权限上报。管理台据此显示"最后上报时间"。 */
+    @Update("""
+            UPDATE iam_app SET last_report_at = NOW()
+            WHERE id = #{id} AND tenant_id = #{tenant}
+            """)
+    int touchLastReport(@Param("tenant") String tenant, @Param("id") long id);
+
     @Delete("DELETE FROM iam_app WHERE id = #{id} AND tenant_id = #{tenant}")
     int deleteById(@Param("tenant") String tenant, @Param("id") long id);
 

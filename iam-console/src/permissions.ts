@@ -21,6 +21,7 @@ export const P = {
   IAM_APPS: 'iam.apps',
   IAM_APPS_WRITE: 'iam.apps.write',
   IAM_APPS_DELETE: 'iam.apps.delete',
+  IAM_PERMISSIONS_REVIEW: 'iam.permissions.review',
 
   // 问数管理台（IAM 前端不用，列在这里是为了与后端目录保持可对照）
   ASK_ADMIN_DATASOURCES: 'ask.admin.datasources',

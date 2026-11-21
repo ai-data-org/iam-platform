@@ -38,9 +38,19 @@ public interface RolePermissionMapper {
     @Delete("DELETE FROM iam_role_permission WHERE role_id = #{roleId}")
     int deleteByRole(@Param("roleId") long roleId);
 
+    /**
+     * 授予一个权限码。
+     *
+     * <p>{@code app_code} 取 code 的第一段。它冗余于 {@code code}，
+     * 存在的理由是"按应用查角色"——用 {@code code LIKE 'ask.%'} 是模糊匹配，
+     * {@code ask} 与 {@code askx} 会混在一起。
+     *
+     * <p>用 {@code SUBSTRING_INDEX} 在 SQL 里算而不是在 Java 里拼：
+     * 少一处可能与 {@code code} 不一致的地方。
+     */
     @Insert("""
-            INSERT INTO iam_role_permission (role_id, code)
-            VALUES (#{roleId}, #{code})
+            INSERT INTO iam_role_permission (role_id, app_code, code)
+            VALUES (#{roleId}, SUBSTRING_INDEX(#{code}, '.', 1), #{code})
             """)
     int insert(@Param("roleId") long roleId, @Param("code") String code);
 

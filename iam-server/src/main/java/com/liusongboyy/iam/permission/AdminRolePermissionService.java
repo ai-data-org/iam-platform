@@ -37,18 +37,20 @@ public class AdminRolePermissionService {
 
     private final RoleMapper roles;
     private final RolePermissionMapper rolePermissions;
+    private final PermissionTreeService tree;
     private final IamProperties properties;
 
     public AdminRolePermissionService(RoleMapper roles, RolePermissionMapper rolePermissions,
-                                      IamProperties properties) {
+                                      PermissionTreeService tree, IamProperties properties) {
         this.roles = roles;
         this.rolePermissions = rolePermissions;
+        this.tree = tree;
         this.properties = properties;
     }
 
     /** 目录树。界面据此渲染分组与勾选项。 */
     public List<PermissionCatalog.Node> catalog() {
-        return PermissionCatalog.TREE;
+        return tree.tree();
     }
 
     /**
@@ -60,7 +62,7 @@ public class AdminRolePermissionService {
     public Set<String> codesOf(long roleId) {
         RoleRow role = requireRole(roleId);
         if (PermissionCatalog.BUILTIN_SUPER_ROLE.equals(role.code())) {
-            return PermissionCatalog.allCodes();
+            return tree.allCodes();
         }
         return Set.copyOf(rolePermissions.selectCodesByRole(roleId));
     }
@@ -86,12 +88,12 @@ public class AdminRolePermissionService {
                 continue;
             }
             String code = raw.trim();
-            if (!PermissionCatalog.contains(code)) {
+            if (!tree.contains(code)) {
                 throw new IamAdminException("未知的权限码：" + code);
             }
             cleaned.add(code);
         }
-        Set<String> normalized = PermissionCatalog.withParents(cleaned);
+        Set<String> normalized = tree.withParents(cleaned);
 
         rolePermissions.deleteByRole(roleId);
         List<String> ordered = new ArrayList<>(normalized);
@@ -112,7 +114,7 @@ public class AdminRolePermissionService {
     /** 角色列表上的"配了几项"。内置超管报全量，与 {@link #codesOf} 口径一致。 */
     public int countOf(RoleRow role) {
         if (PermissionCatalog.BUILTIN_SUPER_ROLE.equals(role.code())) {
-            return PermissionCatalog.allCodes().size();
+            return tree.allCodes().size();
         }
         return rolePermissions.countByRole(role.id());
     }

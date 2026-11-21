@@ -112,6 +112,8 @@ public class SecurityConfig {
                                     "/iam/policy/**",
                                     // 外部身份解析（渠道用）。开放出去就是可枚举的探测接口
                                     "/iam/identity/**",
+                                    // 权限上报：客户端凭证，由拦截器把关
+                                    "/iam/permissions/**",
                                     "/oauth2/**",
                                     "/.well-known/**",
                                     "/error",
@@ -133,7 +135,30 @@ public class SecurityConfig {
                         // Cookie 名必须与网关的 XSRF-TOKEN 区分：Cookie 不区分端口，
                         // 同名会让两层的 token 互相覆盖，结果是随机 403
                         .csrfTokenRepository(iamCsrfRepository())
-                        .csrfTokenRequestHandler(csrfHandler))
+                        .csrfTokenRequestHandler(csrfHandler)
+                        /*
+                         * 服务间调用的 POST 豁免 CSRF。
+                         *
+                         * **CSRF 防的是"浏览器带着用户的 Cookie 发请求"。**
+                         * 而服务间调用不带 Cookie——凭据是 Authorization 头里的
+                         * 客户端令牌，浏览器不会自动附带它。所以这类请求
+                         * 在 CSRF 语义上根本不存在被利用的可能。
+                         *
+                         * 不豁免的表现是：权限上报接口无论带不带令牌都 403，
+                         * 而日志里没有任何提示——排查方向会被引向"令牌无效"
+                         * 或"拦截器拒绝"，都不是真实原因。实测踩到过。
+                         *
+                         * **只豁免这几个前缀，不是全局关闭。** 管理面（/iam/admin/**）
+                         * 是浏览器发起的，必须保留 CSRF。
+                         */
+                        .ignoringRequestMatchers(
+                                "/iam/permissions/**",
+                                "/iam/identity/**",
+                                "/iam/policy/**",
+                                // 令牌端点：客户端认证用 Basic/表单，不带 Cookie
+                                "/oauth2/token",
+                                "/oauth2/introspect",
+                                "/oauth2/revoke"))
                 .securityContext(context -> context
                         .securityContextRepository(securityContextRepository))
                 .logout(logout -> logout

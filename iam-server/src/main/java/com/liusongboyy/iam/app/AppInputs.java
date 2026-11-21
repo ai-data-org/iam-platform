@@ -70,4 +70,41 @@ public final class AppInputs {
     /** 停用 / 启用。 */
     public record AppEnabled(boolean enabled) {
     }
+
+    /**
+     * 权限上报。
+     *
+     * <p><b>{@code appCode} 不在 body 里</b>——从路径取。两处都写会出现
+     * "body 说是 a、路径说是 b"的歧义，那时信谁都是猜。
+     *
+     * @param appVersion  上报方的版本号，只用于排障（"这次上报是哪个版本发的"）
+     * @param permissions 全量清单。**不是增量**——增量语义没法表达"删除了一个码"
+     */
+    public record PermissionReport(String appVersion, List<PermissionItem> permissions) {
+    }
+
+    /**
+     * 一个权限项。
+     *
+     * @param parent 显式给，不从 code 推导：{@code ask.ui.feedback.correct}
+     *               的父级可能是 {@code ask.ui.feedback} 也可能是 {@code ask.ui}，
+     *               只有应用自己知道。推导错了权限树会显示错乱，而错乱不报错
+     */
+    public record PermissionItem(
+            String code,
+            String label,
+            String kind,
+            String parent,
+            /*
+             * 用包装类型而不是 boolean：JSON 里不传这个字段时，
+             * 原始类型会抛 "Cannot map null into type boolean"——
+             * 而 sensitive 是个可选字段，绝大多数权限都不敏感。
+             * 让调用方必须显式写 false 是无意义的负担。
+             */
+            Boolean sensitive
+    ) {
+        public boolean sensitiveOrFalse() {
+            return Boolean.TRUE.equals(sensitive);
+        }
+    }
 }

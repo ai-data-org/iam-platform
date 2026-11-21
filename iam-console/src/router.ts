@@ -7,6 +7,7 @@ import UserListView from './views/UserListView.vue'
 import OrgListView from './views/OrgListView.vue'
 import RoleListView from './views/RoleListView.vue'
 import AppListView from './views/AppListView.vue'
+import PermissionReviewView from './views/PermissionReviewView.vue'
 import NoAccessView from './views/NoAccessView.vue'
 import BindView from './views/BindView.vue'
 import AccountView from './views/AccountView.vue'
@@ -22,6 +23,12 @@ export const ADMIN_PAGES = [
   { name: 'admin-orgs', path: '/admin/orgs', label: '组织', permission: P.IAM_ORGS },
   { name: 'admin-roles', path: '/admin/roles', label: '角色', permission: P.IAM_ROLES },
   { name: 'admin-apps', path: '/admin/apps', label: '应用', permission: P.IAM_APPS },
+  {
+    name: 'admin-permissions',
+    path: '/admin/permissions',
+    label: '权限审核',
+    permission: P.IAM_PERMISSIONS_REVIEW,
+  },
 ] as const
 
 /** 当前主体**第一个**有权限的管理页。一个都没有时返回 null。 */
@@ -79,6 +86,12 @@ export const router = createRouter({
           name: 'admin-apps',
           component: AppListView,
           meta: { permission: P.IAM_APPS },
+        },
+        {
+          path: 'permissions',
+          name: 'admin-permissions',
+          component: PermissionReviewView,
+          meta: { permission: P.IAM_PERMISSIONS_REVIEW },
         },
         // 数据策略已回归业务模块（ADR-0010）：IAM 只管身份与功能权限。
         // 旧书签重定向到用户页，避免留下一个打不开的死链接。
