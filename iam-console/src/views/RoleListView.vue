@@ -148,15 +148,15 @@ async function onPermissionsSaved(count: number): Promise<void> {
         </thead>
         <tbody>
           <tr v-for="r in roles" :key="r.id">
-            <td>
+            <td data-label="角色">
               <div class="role-cell">
                 <b>{{ r.name }}</b>
                 <small class="mono">{{ r.code }}</small>
               </div>
             </td>
-            <td>
+            <td data-label="分类">
               <span
-                class="cat"
+                class="tag"
                 :class="{
                   'cat-admin': r.category === 'ADMIN',
                   'cat-data': r.category === 'DATA',
@@ -165,18 +165,18 @@ async function onPermissionsSaved(count: number): Promise<void> {
                 {{ CATEGORY_LABEL[r.category] }}
               </span>
             </td>
-            <td class="desc">{{ r.description ?? '—' }}</td>
-            <td>
-              <span v-if="r.code === 'super_admin'" class="cat cat-admin">内置超管 · 全部</span>
+            <td data-label="说明" class="cell-text">{{ r.description ?? '—' }}</td>
+            <td data-label="功能权限">
+              <span v-if="r.code === 'super_admin'" class="tag tag-admin">内置超管 · 全部</span>
               <span v-else-if="r.permissionCount > 0" class="perm mono">{{ r.permissionCount }} 项</span>
-              <span v-else class="perm perm-off">未配置</span>
+              <span v-else class="tag tag-off">未配置</span>
             </td>
-            <td>
+            <td data-label="状态">
               <span class="state" :class="r.enabled ? 'state-on' : 'state-off'">
                 {{ r.enabled ? '启用' : '停用' }}
               </span>
             </td>
-            <td>
+            <td data-label="操作">
               <div class="acts">
                 <button
                   v-if="can(P.IAM_ROLES_PERMISSIONS)"
@@ -286,36 +286,6 @@ async function onPermissionsSaved(count: number): Promise<void> {
 </template>
 
 <style scoped>
-.data {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-
-.data th,
-.data td {
-  padding: 12px 18px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-
-.data th {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--ink-faint);
-  background: var(--surface-sunk);
-}
-
-.data tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.data tbody tr:hover td {
-  background: var(--accent-soft);
-}
-
 .role-cell {
   display: flex;
   flex-direction: column;
@@ -333,63 +303,10 @@ async function onPermissionsSaved(count: number): Promise<void> {
   color: var(--ink-faint);
 }
 
-.cat {
-  display: inline-flex;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--surface-sunk);
-  font-size: 10.5px;
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-.cat-admin {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-}
-
-.cat-data {
-  background: var(--surface-sunk);
-  color: var(--ink-soft);
-}
-
-.perm {
-  font-size: 11px;
-  color: var(--ink-soft);
-}
-
-.perm-off {
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--off-soft);
-  color: var(--ink-faint);
-}
-
 .desc {
   max-width: 34ch;
   color: var(--ink-soft);
   font-size: 11.5px;
-}
-
-.acts {
-  display: flex;
-  gap: 2px;
-  white-space: nowrap;
-}
-
-.act {
-  padding: 4px 7px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  font-size: 11.5px;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.act:hover {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
 }
 
 .table-foot {

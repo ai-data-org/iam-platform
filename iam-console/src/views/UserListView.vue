@@ -84,8 +84,8 @@ function initial(user: UserView): string {
 
 function roleClass(code: string): string {
   const category = roleMap.value.get(code)?.category
-  if (category === 'ADMIN') return 'role-admin'
-  if (category === 'DATA') return 'role-data'
+  if (category === 'ADMIN') return 'tag-admin'
+  if (category === 'DATA') return 'tag-data'
   return ''
 }
 
@@ -344,7 +344,7 @@ async function submitPassword(): Promise<void> {
           </thead>
           <tbody>
             <tr v-for="u in users" :key="u.id">
-              <td>
+              <td data-label="用户">
                 <div class="user-cell">
                   <span class="avatar" aria-hidden="true">{{ initial(u) }}</span>
                   <span class="user-text">
@@ -353,32 +353,38 @@ async function submitPassword(): Promise<void> {
                   </span>
                 </div>
               </td>
-              <td>
+              <td data-label="所属组织">
                 <span v-if="u.orgName" class="org">{{ u.orgName }}</span>
                 <span v-else class="dash">未分配</span>
               </td>
-              <td>
+              <td data-label="角色">
                 <div v-if="u.roles.length" class="roles">
-                  <span v-for="r in u.roles" :key="r" class="role" :class="roleClass(r)">
+                  <span
+                    v-for="r in u.roles"
+                    :key="r"
+                    class="tag"
+                    :class="roleClass(r)"
+                    :title="roleMap.get(r)?.name ?? r"
+                  >
                     {{ roleMap.get(r)?.name ?? r }}
                   </span>
                 </div>
                 <span v-else class="dash">无角色</span>
               </td>
-              <td>
+              <td data-label="渠道">
                 <!-- 只显示"绑了哪个渠道"，不显示 open_id：它对人没有意义，
                      而完整值在编辑弹窗里可以看到 -->
-                <span v-if="u.externalProvider" class="state on">
+                <span v-if="u.externalProvider" class="state state-on">
                   {{ providerLabel(u.externalProvider) }}
                 </span>
                 <span v-else class="dash">未绑定</span>
               </td>
-              <td>
-                <span class="state" :class="{ on: u.status === 'ACTIVE' }">
+              <td data-label="状态">
+                <span class="state" :class="u.status === 'ACTIVE' ? 'state-on' : 'state-off'">
                   {{ u.status === 'ACTIVE' ? '启用' : '停用' }}
                 </span>
               </td>
-              <td>
+              <td data-label="操作">
                 <div class="acts">
                   <button class="act" type="button" @click="openEdit(u)">编辑</button>
                   <button class="act" type="button" @click="openRoles(u)">角色</button>
@@ -601,38 +607,6 @@ async function submitPassword(): Promise<void> {
   color: var(--ok);
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 15px 18px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 200px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.search:focus-within {
-  border-color: var(--ink);
-  box-shadow: var(--focus-ring);
-}
-
-.search-icon {
-  font-size: 14px;
-  color: var(--ink-faint);
-}
-
 .search input {
   flex: 1;
   min-width: 0;
@@ -643,22 +617,6 @@ async function submitPassword(): Promise<void> {
 
 .search input:focus {
   outline: none;
-}
-
-.select {
-  height: 36px;
-  padding: 0 30px 0 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background-color: var(--surface);
-  font-size: 12px;
-  color: var(--ink);
-}
-
-.select:focus {
-  outline: none;
-  border-color: var(--ink);
-  box-shadow: var(--focus-ring);
 }
 
 .org-filter {
@@ -673,62 +631,8 @@ async function submitPassword(): Promise<void> {
   font-size: 12px;
 }
 
-.reset {
-  height: 36px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  font-size: 12px;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.reset:hover {
-  background: var(--surface-sunk);
-  color: var(--ink);
-}
-
-.count {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-faint);
-}
-
 .table-wrap {
   overflow-x: auto;
-}
-
-.data {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-
-.data th,
-.data td {
-  padding: 12px 18px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
-.data th {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--ink-faint);
-  background: var(--surface-sunk);
-}
-
-.data tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.data tbody tr:hover td {
-  background: var(--accent-soft);
 }
 
 .user-cell {
@@ -782,78 +686,6 @@ async function submitPassword(): Promise<void> {
 
 .dash {
   font-size: 11.5px;
-  color: var(--ink-faint);
-}
-
-.roles {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.role {
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--surface-sunk);
-  font-size: 10.5px;
-  color: var(--ink-soft);
-}
-
-.role-admin {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-}
-
-.role-data {
-  background: var(--surface-sunk);
-  color: var(--ink-soft);
-}
-
-.state {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  background: var(--off-soft);
-  font-size: 10.5px;
-  color: var(--ink-faint);
-}
-
-.state.on {
-  background: var(--ok-soft);
-  color: var(--ink-soft);
-}
-
-.acts {
-  display: flex;
-  gap: 2px;
-}
-
-.act {
-  padding: 4px 7px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  font-size: 11.5px;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.act:hover {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-}
-
-.table-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 18px;
-  border-top: 1px solid var(--line);
-  font-size: 10.5px;
   color: var(--ink-faint);
 }
 

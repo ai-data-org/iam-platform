@@ -304,31 +304,31 @@ function closeReveal(): void {
         </thead>
         <tbody>
           <tr v-for="a in sorted" :key="a.id">
-            <td>
+            <td data-label="应用" class="cell-text">
               <div class="app-cell">
                 <b>{{ a.name }}</b>
                 <small class="mono">{{ a.appCode }}</small>
                 <small v-if="a.description" class="app-desc">{{ a.description }}</small>
               </div>
             </td>
-            <td>
+            <td data-label="类型">
               <span class="cat" :class="{ 'cat-admin': a.appType === 'WEB_APP' }">
                 {{ appTypeMeta(a.appType).label }}
               </span>
             </td>
-            <td class="mono client-cell">{{ a.clientId ?? '—' }}</td>
-            <td>
+            <td data-label="客户端" class="mono client-cell">{{ a.clientId ?? '—' }}</td>
+            <td data-label="角色">
               <span v-if="a.builtin" class="perm perm-off">—</span>
               <span v-else-if="a.roleCount > 0" class="perm mono">{{ a.roleCount }} 个</span>
               <span v-else class="perm perm-off">未配置</span>
             </td>
-            <td>
+            <td data-label="状态">
               <span v-if="a.builtin" class="cat cat-admin">内置</span>
               <span v-else class="state" :class="a.enabled ? 'state-on' : 'state-off'">
                 {{ a.enabled ? '启用' : '停用' }}
               </span>
             </td>
-            <td>
+            <td data-label="操作">
               <div v-if="a.builtin" class="acts">
                 <span class="builtin-hint">由配置创建，不可编辑</span>
               </div>
@@ -608,10 +608,6 @@ function closeReveal(): void {
 .builtin-hint {
   color: var(--ink-soft);
   font-size: 12px;
-}
-
-.act-danger {
-  color: var(--danger-ink);
 }
 
 .kv {

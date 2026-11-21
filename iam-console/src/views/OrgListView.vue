@@ -345,7 +345,7 @@ async function toggleEnabled(org: OrgView): Promise<void> {
             </thead>
             <tbody>
               <tr v-for="row in rows" :key="row.org.id">
-                <td>
+                <td data-label="组织">
                   <span class="tree-cell" :style="{ paddingLeft: `${row.depth * 1.4}rem` }">
                     <button
                       v-if="row.hasChildren"
@@ -361,14 +361,14 @@ async function toggleEnabled(org: OrgView): Promise<void> {
                     <span class="org-name">{{ row.org.name }}</span>
                   </span>
                 </td>
-                <td><span class="code mono">{{ row.org.code }}</span></td>
-                <td>
+                <td data-label="编码"><span class="code mono">{{ row.org.code }}</span></td>
+                <td data-label="状态">
                   <span class="state" :class="row.org.enabled ? 'state-on' : 'state-off'">
                     {{ row.org.enabled ? '启用' : '停用' }}
                   </span>
                 </td>
-                <td class="created">{{ formatDateTime(row.org.createdAt) }}</td>
-                <td>
+                <td data-label="创建时间" class="created">{{ formatDateTime(row.org.createdAt) }}</td>
+                <td data-label="操作">
                   <div v-if="can(P.IAM_ORGS_WRITE)" class="acts">
                     <button class="act" type="button" @click="openCreate(row.org)">新增下级</button>
                     <button class="act" type="button" @click="openEdit(row.org)">编辑</button>
@@ -416,9 +416,9 @@ async function toggleEnabled(org: OrgView): Promise<void> {
           </thead>
           <tbody>
             <tr v-for="org in orphans" :key="org.id">
-              <td>{{ org.name }}</td>
-              <td class="mono">{{ org.code }}</td>
-              <td><span class="tag tag-warn">父 id={{ org.parentId }} 不存在</span></td>
+              <td data-label="组织">{{ org.name }}</td>
+              <td data-label="编码" class="mono">{{ org.code }}</td>
+              <td data-label="状态"><span class="tag tag-warn">父 id={{ org.parentId }} 不存在</span></td>
             </tr>
           </tbody>
         </table>
@@ -537,38 +537,6 @@ async function toggleEnabled(org: OrgView): Promise<void> {
   color: var(--ok);
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 15px 18px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 200px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.search:focus-within {
-  border-color: var(--ink);
-  box-shadow: var(--focus-ring);
-}
-
-.search-icon {
-  font-size: 14px;
-  color: var(--ink-faint);
-}
-
 .search input {
   flex: 1;
   min-width: 0;
@@ -581,78 +549,8 @@ async function toggleEnabled(org: OrgView): Promise<void> {
   outline: none;
 }
 
-.select {
-  height: 36px;
-  padding: 0 30px 0 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background-color: var(--surface);
-  font-size: 12px;
-  color: var(--ink);
-}
-
-.select:focus {
-  outline: none;
-  border-color: var(--ink);
-  box-shadow: var(--focus-ring);
-}
-
-.reset {
-  height: 36px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  font-size: 12px;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.reset:hover {
-  background: var(--surface-sunk);
-  color: var(--ink);
-}
-
-.count {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-faint);
-}
-
 .table-wrap {
   overflow-x: auto;
-}
-
-.data {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-
-.data th,
-.data td {
-  padding: 12px 18px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-
-.data th {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--ink-faint);
-  background: var(--surface-sunk);
-  white-space: nowrap;
-}
-
-.data tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.data tbody tr:hover td {
-  background: var(--accent-soft);
 }
 
 .tree-cell {
@@ -711,27 +609,6 @@ async function toggleEnabled(org: OrgView): Promise<void> {
   white-space: nowrap;
 }
 
-.acts {
-  display: flex;
-  gap: 2px;
-  white-space: nowrap;
-}
-
-.act {
-  padding: 4px 7px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  font-size: 11.5px;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.act:hover {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-}
-
 .act:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -739,13 +616,6 @@ async function toggleEnabled(org: OrgView): Promise<void> {
 
 .dash {
   font-size: 11.5px;
-  color: var(--ink-faint);
-}
-
-.table-foot {
-  padding: 12px 18px;
-  border-top: 1px solid var(--line);
-  font-size: 10.5px;
   color: var(--ink-faint);
 }
 

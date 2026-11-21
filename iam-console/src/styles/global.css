@@ -368,11 +368,37 @@ input, textarea, select {
   letter-spacing: 0;
   color: var(--accent-deep);
   white-space: nowrap;
+  /*
+   * 单个标签限宽 + 截断。角色名可能很长（「营业事业部-华东-上海门店1」），
+   * 不限的话一个标签就能把整列撑开，把「渠道」「状态」挤到屏幕外。
+   * 完整值放在 title 属性里（见模板），鼠标悬停能看到。
+   */
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * 标签变体。**全部靠明度差，不用色相**——
+ * 之前角色标签是紫底紫字、分类标签也是紫的，整站单色的规则被破坏了。
+ *
+ *   .tag-admin  强调（管理台角色）—— 近黑底白字
+ *   .tag-data   中性（数据权限角色）—— 浅灰底灰字
+ *   .tag-off    停用/未配置 —— 更淡
+ */
+.tag-admin {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.tag-data {
+  background: var(--surface-sunk);
+  color: var(--ink-soft);
 }
 
 .tag-off {
-  background: var(--off-soft, #f0f2f8);
-  color: var(--ink-soft);
+  background: var(--off-soft);
+  color: var(--ink-faint);
 }
 
 .tag-warn {
@@ -460,10 +486,152 @@ input, textarea, select {
   }
 }
 
-@media (max-width: 520px) {
+/*
+ * 手机：统计卡片改成**两列紧凑条**，而不是一列大卡。
+ *
+ * 一列大卡时四张卡占满整个首屏，用户要滚一屏才看得到列表——
+ * 而统计数字是"扫一眼"的信息，不值得那么多垂直空间。
+ *
+ * 两列 + 缩小内边距与字号，四张卡只占两行。
+ */
+@media (max-width: 640px) {
   .stats {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .stat {
+    padding: 11px 13px;
+    gap: 2px;
+  }
+
+  .stat-label {
+    font-size: 10.5px;
+  }
+}
+
+/* ── 工具栏 ──
+ * 表格上方的搜索与筛选条。UserListView 与 OrgListView 各写过一份完全
+ * 相同的定义，现在统一在这里。
+ */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 200px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.search:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.search-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-faint);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.search input::placeholder {
+  color: var(--ink-faint);
+}
+
+.select {
+  height: 36px;
+  padding: 0 30px 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background-color: var(--surface);
+  font-size: 12px;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
+    linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 15px, calc(100% - 10px) 15px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.reset {
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.reset:hover {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+/* 表格底部：总数与分页 */
+.table-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--ink-faint);
+}
+
+/* 手机：工具栏元素占满宽度，避免挤成一行小方块 */
+@media (max-width: 640px) {
+  .toolbar {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+
+  .count {
+    margin-left: 0;
   }
 }
 
@@ -500,7 +668,52 @@ input, textarea, select {
   padding: 0.72rem 1.1rem;
   text-align: left;
   border-bottom: 1px solid var(--line);
+  /*
+   * 默认不换行：角色码、客户端 id、时间这类内容换行后极难读
+   * （一个 id 断成三行）。
+   *
+   * **但长文本列必须覆盖它**——见下面的 .cell-text。实测踩到过：
+   * 角色列表的「说明」列写了三行文字，nowrap 让它溢出到下一列，
+   * 和「功能权限」的数字叠在一起。
+   */
   white-space: nowrap;
+}
+
+/*
+ * 长文本列：允许换行 + 限宽。
+ *
+ * 用在「说明」「描述」这类自由文本列上。限宽是必要的——只放开换行
+ * 的话，这一列会按内容撑开，把其它列挤到看不见。
+ *
+ * 用 `clamp()` 而不是固定宽度：窄屏下自动收，宽屏下不会宽得离谱。
+ */
+.data td.cell-text {
+  white-space: normal;
+  min-width: 180px;
+  max-width: clamp(220px, 28vw, 420px);
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+/*
+ * 长文本截到 3 行，完整内容在编辑弹窗里看。
+ *
+ * **`-webkit-box` 不能和 `td` 一起用**——它会把单元格变成块级盒子，
+ * 表格列宽算法随之失效（那一列会按内容宽度撑开，把相邻列挤掉）。
+ * 所以截断放在内层元素上，见 `.cell-text > .clamp`。
+ */
+
+/*
+ * 数字、状态这类短列给个下限，避免被旁边的长文本挤到看不见。
+ * 用 `min-width` 而不是 `width`：内容更宽时仍然能撑开。
+ */
+.data td:not(.cell-text) {
+  min-width: 0;
+}
+
+/* 表格列宽算法：优先保证短列，长文本列吃掉剩余空间 */
+.data {
+  table-layout: auto;
 }
 
 /*
@@ -514,14 +727,19 @@ input, textarea, select {
  * 这里覆盖成 auto）与 `-webkit-overflow-scrolling: touch`，
  * 否则 iOS 上的滚动会有明显卡顿。
  */
-@media (max-width: 860px) {
+/*
+ * 平板（640–860px）：表格横向滚动。
+ *
+ * 这个宽度还能放得下一张表，横向滚动比"每行一张卡"更省空间——
+ * 一屏能看到 6~8 行，而卡片只能看到 3 张。
+ */
+@media (max-width: 860px) and (min-width: 641px) {
   .table-card {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
 
   .data {
-    /* 保证表格不会为了适应容器而挤压单元格 */
     min-width: 640px;
   }
 
@@ -530,11 +748,143 @@ input, textarea, select {
     padding: 0.65rem 0.85rem;
   }
 
-  /* 表头在滚动时贴顶，长表格里也能知道每列是什么 */
   .data thead th {
     position: sticky;
     top: 0;
     z-index: 1;
+  }
+}
+
+/*
+ * 手机（<= 640px）：每行变成一张卡片。
+ *
+ * ## 为什么不用横向滚动
+ *
+ * 手机上横向滚动表格是最差的选择：用户只能看到前两列，
+ * 想知道"这个人的状态"得先把表拖到最右边，然后再拖回来找这个人。
+ * 而且滚动条在移动端是隐藏的，用户往往不知道右边还有内容。
+ *
+ * ## 怎么做的
+ *
+ * 纯 CSS，靠 `data-label` 属性把列名搬到每个单元格前面：
+ *
+ *   <td data-label="所属组织">总部</td>
+ *
+ * 表格的语义结构（table/thead/tbody/tr/td）**完全保留**——屏幕阅读器
+ * 仍然按表格读，只是视觉上重排成卡片。这比"手机上换成 div 列表"
+ * 好：不用维护两套模板，也不会出现"桌面和手机显示不一致"。
+ *
+ * ## 几个必须一起改的地方
+ *
+ * - `thead` 隐藏：卡片里已经用 ::before 显示了列名，表头再来一遍是重复
+ * - `tr` 变成卡片：白底、圆角、边框
+ * - `td` 变成 flex 行：左列名右值
+ * - 第一列（主标识）特殊处理：横跨整行，不要列名——它是卡片的"标题"
+ */
+@media (max-width: 640px) {
+  .table-card {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .data,
+  .data tbody,
+  .data tr,
+  .data td {
+    display: block;
+    width: 100%;
+  }
+
+  /* 表头在卡片模式下没有意义 */
+  .data thead {
+    display: none;
+  }
+
+  .data tr {
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+
+  .data tr:last-child {
+    margin-bottom: 0;
+  }
+
+  /*
+   * 属性行：紧凑。**去掉单元格之间的分隔线**——
+   * 一行一条线会让卡片看起来像"缩小的表格"，而不是卡片。
+   * 层级靠"左列名淡、右值深"建立就够了。
+   */
+  .data td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 0.32rem 0.9rem;
+    border-bottom: none;
+    white-space: normal;
+    text-align: right;
+    font-size: 0.8125rem;
+  }
+
+  /* 列名 */
+  .data td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-faint);
+    text-align: left;
+  }
+
+  /*
+   * 第一列是卡片的标题：横跨整行、不显示列名、左对齐、加分隔线。
+   * 用户扫列表时先看"这是谁"，再看其它属性。
+   */
+  .data td:first-child {
+    display: block;
+    padding: 0.7rem 0.9rem 0.5rem;
+    text-align: left;
+  }
+
+  .data td:first-child::before {
+    display: none;
+  }
+
+  /* 最后一列（操作）也横跨整行：按钮右对齐，点起来顺手 */
+  .data td:last-child {
+    display: block;
+    padding: 0.45rem 0.9rem 0.6rem;
+    border-top: 1px solid var(--line);
+    margin-top: 0.2rem;
+    text-align: right;
+  }
+
+  .data td:last-child::before {
+    display: none;
+  }
+
+  /* 单元格里常见的布局件在卡片模式下要自适应 */
+  .data .actions,
+  .data .acts {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .data .roles {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* 卡片里的 hover 没意义（触摸屏没有 hover），去掉避免点完留底色 */
+  .data tbody tr:hover td {
+    background: transparent;
   }
 }
 
@@ -559,6 +909,66 @@ input, textarea, select {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/*
+ * 行内操作：一组**文字按钮**，不是描边方块。
+ *
+ * 表格里每行都有 2~4 个操作，做成方块按钮会让操作列喧宾夺主——
+ * 用户扫列表时先看到一片按钮边框，而不是数据。
+ *
+ * ## 为什么提到 global
+ *
+ * 之前四个页面里三个各写了一份相同的 .act，而 AppListView 没写——
+ * 于是应用页的操作显示成浏览器默认按钮（灰色描边方块），
+ * 另外三页是文字链接。同一个表格，两种样子。
+ *
+ * 这种"每个页面自己定义共享件"的模式是本次样式不统一的根源，
+ * 已经连着修了 .table-card / .stats / .data / .act 四处。
+ */
+.acts {
+  display: flex;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.act {
+  padding: 4px 7px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.act:hover {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.act:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.act:disabled:hover {
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+/* 危险操作（删除）用文字色区分，不加边框 */
+.act-danger {
+  color: var(--danger-ink);
+}
+
+.act-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
 }
 
 /* 勾选项做成可点的大目标：整块都是 label，不用瞄准小方块 */
