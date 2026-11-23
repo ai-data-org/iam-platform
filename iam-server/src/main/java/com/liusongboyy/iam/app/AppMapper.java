@@ -34,7 +34,8 @@ public interface AppMapper {
     @Select("""
             SELECT a.id, a.app_code AS appCode, a.name, a.description,
                    a.app_type AS appType, a.client_id AS clientId,
-                   a.enabled, a.owner, a.created_at AS createdAt
+                   a.enabled, a.owner, a.created_at AS createdAt,
+                   a.nav_json AS navJson
             FROM iam_app a
             WHERE a.tenant_id = #{tenant}
             ORDER BY a.id
@@ -44,7 +45,8 @@ public interface AppMapper {
     @Select("""
             SELECT a.id, a.app_code AS appCode, a.name, a.description,
                    a.app_type AS appType, a.client_id AS clientId,
-                   a.enabled, a.owner, a.created_at AS createdAt
+                   a.enabled, a.owner, a.created_at AS createdAt,
+                   a.nav_json AS navJson
             FROM iam_app a
             WHERE a.tenant_id = #{tenant} AND a.id = #{id}
             """)
@@ -93,6 +95,15 @@ public interface AppMapper {
     int updateEnabled(@Param("tenant") String tenant,
                       @Param("id") long id,
                       @Param("enabled") boolean enabled);
+
+    /** 保存应用上报的导航。由 {@code AdminNavService.saveNav} 调用。 */
+    @Update("""
+            UPDATE iam_app SET nav_json = #{navJson}
+            WHERE tenant_id = #{tenant} AND app_code = #{appCode}
+            """)
+    int updateNavJson(@Param("tenant") String tenant,
+                      @Param("appCode") String appCode,
+                      @Param("navJson") String navJson);
 
     /** 记录一次权限上报。管理台据此显示"最后上报时间"。 */
     @Update("""

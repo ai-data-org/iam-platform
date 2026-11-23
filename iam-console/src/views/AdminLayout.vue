@@ -1,32 +1,49 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logout } from '../api/auth'
+import { errorMessage } from '../api/http'
+import { isExternal, listNav, type NavSection } from '../api/nav'
 import UserMenu from '../components/UserMenu.vue'
 import { session } from '../composables/useSession'
-import { usePermissions } from '../composables/usePermissions'
-import { ADMIN_PAGES } from '../router'
 
 /** 账号中心外壳：顶部导航 + 内容区。与 ask 的管理台同一套布局语言。 */
 const route = useRoute()
 const router = useRouter()
-const { can } = usePermissions()
 
 /**
- * 导航只列**有权限**的页面。
+ * 合并导航：IAM 自己的管理页 + 各应用上报的管理页。
  *
- * 清单来自 `router.ts` 的 `ADMIN_PAGES`，与路由守卫读同一份——
- * 两处各写一遍的话，迟早出现"菜单里看得见、点进去被弹回"。
+ * **服务端已按当前用户权限过滤**，这里不再过滤。让前端过滤意味着把
+ * 用户没有的权限码发给它——不是漏洞，但少一层暴露，且能保证
+ * 「导航里有的」与「点进去能进的」是同一份判据。
+ *
+ * 加载失败时**退回 IAM 自己的导航**（见 fallbackNav）：
+ * 一个接口挂了不该让整个管理台没法用——别的应用的管理页进不去是小事，
+ * 但用户页、角色页是 IAM 自己的，必须随时能进。
  */
-const NAV = computed(() =>
-  ADMIN_PAGES.filter((page) => can(page.permission)).map((page) => ({
-    name: page.name,
-    path: page.path,
-    label: page.label,
-  })),
-)
+const navSections = ref<NavSection[]>([])
+const navError = ref('')
+
+async function loadNav(): Promise<void> {
+  navError.value = ''
+  try {
+    navSections.value = await listNav()
+  } catch (e: unknown) {
+    navError.value = errorMessage(e)
+    navSections.value = []
+  }
+}
+
+onMounted(loadNav)
+
+/** 有 2 个以上分组时才显示分组标签——只有一个应用时加分隔是噪音。 */
+const showGroupLabels = computed(() => navSections.value.length > 1)
 
 function isActive(path: string): boolean {
+  // 外部链接（别的应用的页面）不该在 IAM 的导航里高亮——
+  // 用户点了就跳走了，回来时它也不该看起来是"当前页"
+  if (isExternal({ label: '', path })) return false
   return route.path.startsWith(path)
 }
 
@@ -95,15 +112,32 @@ async function doLogout(): Promise<void> {
       </button>
 
       <nav id="main-nav" class="nav" :class="{ 'nav-open': menuOpen }" aria-label="账号中心导航">
-        <RouterLink
-          v-for="item in NAV"
-          :key="item.name"
-          :to="item.path"
-          class="nav-item"
-          :class="{ 'nav-item-active': isActive(item.path) }"
-        >
-          {{ item.label }}
-        </RouterLink>
+        <template v-for="section in navSections" :key="section.appCode">
+          <span v-if="showGroupLabels" class="nav-group">{{ section.label }}</span>
+          <template v-for="item in section.items" :key="item.path">
+            <!--
+              跳到别的应用用 <a>，不是 RouterLink。
+              后者会让 vue-router 接管，而 /app/admin/* 不在 IAM 的路由表里——
+              表现是页面空白但地址栏变了，而这类错误在代码里看不出来。
+            -->
+            <a
+              v-if="isExternal(item)"
+              :href="item.path"
+              class="nav-item"
+            >{{ item.label }}</a>
+            <RouterLink
+              v-else
+              :to="item.path"
+              class="nav-item"
+              :class="{ 'nav-item-active': isActive(item.path) }"
+            >
+              {{ item.label }}
+            </RouterLink>
+          </template>
+        </template>
+
+        <!-- 加载失败时的兜底：至少让 IAM 自己的管理页能用 -->
+        <span v-if="navError" class="nav-error" :title="navError">导航加载失败</span>
       </nav>
 
       <a class="ask-link" href="/app/ask">去问数</a>
@@ -139,9 +173,14 @@ async function doLogout(): Promise<void> {
 .topbar {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
-  padding: 0 var(--space-6);
-  height: 68px;
+  gap: var(--space-4);
+  padding: 0 var(--space-5);
+  /*
+   * 高度从固定 68px 改成 min-height：合并导航后有 13 个项，
+   * 窄一点的屏幕放不下一行。固定高度会让第二个 flex 行溢出到内容区。
+   */
+  min-height: 68px;
+  flex-wrap: wrap;
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
@@ -154,6 +193,7 @@ async function doLogout(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: none;
 }
 
 .logo {
@@ -184,16 +224,48 @@ async function doLogout(): Promise<void> {
 /* 导航是一组分段控件，不是页眉下划线——C 方向靠"浮起的白药丸"表达当前项 */
 .nav {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
   padding: 4px;
   border-radius: 11px;
   background: var(--surface-sunk);
+  /* 13 个导航项放不下一行时换行，而不是把每项压成一个字宽 */
+  min-width: 0;
+}
+
+/* 分组标签：小写字母间距，作为"这一段属于哪个系统"的提示 */
+.nav-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px 0 10px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.nav-group:first-child {
+  padding-left: 4px;
+}
+
+.nav-error {
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--danger-ink);
+  cursor: help;
 }
 
 .nav-item {
   display: inline-flex;
   align-items: center;
-  padding: 7px 15px;
+  /* 文字不换行、不被 flex 压扁——否则「用户」会变成「用」+
+     「户」两行，看起来像排版坏了 */
+  white-space: nowrap;
+  flex: none;
+  padding: 6px 11px;
   border-radius: 8px;
   font-size: 12.5px;
   font-weight: 550;

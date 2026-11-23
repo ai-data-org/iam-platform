@@ -80,7 +80,15 @@ public final class AppInputs {
      * @param appVersion  上报方的版本号，只用于排障（"这次上报是哪个版本发的"）
      * @param permissions 全量清单。**不是增量**——增量语义没法表达"删除了一个码"
      */
-    public record PermissionReport(String appVersion, List<PermissionItem> permissions) {
+    public record PermissionReport(String appVersion, List<PermissionItem> permissions,
+                                   /*
+                                    * 管理页导航。**可选**：没有管理页的应用不上报。
+                                    *
+                                    * 与权限一起上报而不是单独一个接口——两者是同一份代码的
+                                    * 产物（router.ts 里一页管理页同时声明了 path 与 permission）。
+                                    * 分开就要发两次请求、处理两个失败态，而且第二份迟早会漏报。
+                                    */
+                                   com.liusongboyy.iam.nav.NavReport nav) {
     }
 
     /**

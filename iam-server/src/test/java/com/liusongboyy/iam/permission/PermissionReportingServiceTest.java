@@ -41,11 +41,12 @@ class PermissionReportingServiceTest {
     private PermissionMapper permissions;
     private PendingMapper pending;
     private AppMapper apps;
+    private com.liusongboyy.iam.nav.AdminNavService nav;
     private PermissionReportingService service;
 
     private static final AppRow ASK_APP = new AppRow(
             2L, "ask", "问数", null, "WEB_APP", "chatdata-web-bff",
-            true, null, LocalDateTime.now());
+            true, null, LocalDateTime.now(), null);
 
     @BeforeEach
     void setUp() {
@@ -53,7 +54,8 @@ class PermissionReportingServiceTest {
         pending = mock(PendingMapper.class);
         apps = mock(AppMapper.class);
         when(apps.selectAll(anyString())).thenReturn(List.of(ASK_APP));
-        service = new PermissionReportingService(permissions, pending, apps, new IamProperties());
+        nav = mock(com.liusongboyy.iam.nav.AdminNavService.class);
+        service = new PermissionReportingService(permissions, pending, apps, nav, new IamProperties());
     }
 
     private static AppInputs.PermissionItem item(String code, String kind) {
@@ -69,7 +71,7 @@ class PermissionReportingServiceTest {
         void rejectsWrongPrefix() {
             // ask 应用上报了一个 iam.* 的码
             assertThatThrownBy(() -> service.report("ask", new AppInputs.PermissionReport(
-                    "1.0", List.of(item("iam.users", "PAGE")))))
+                    "1.0", List.of(item("iam.users", "PAGE")), null)))
                     .isInstanceOf(IamAdminException.class)
                     .hasMessageContaining("必须以「ask.」开头");
 
@@ -82,7 +84,7 @@ class PermissionReportingServiceTest {
             assertThatThrownBy(() -> service.report("ask", new AppInputs.PermissionReport(
                     "1.0", List.of(
                             item("ask.admin.models", "PAGE"),
-                            item("iam.users", "PAGE")))))   // 这条不合法
+                            item("iam.users", "PAGE")), null)))   // 这条不合法
                     .isInstanceOf(IamAdminException.class);
 
             // 合法的那条也不该进去——部分成功会让库处于"一半新一半旧"的状态
@@ -95,7 +97,7 @@ class PermissionReportingServiceTest {
             assertThatThrownBy(() -> service.report("ask", new AppInputs.PermissionReport(
                     "1.0", List.of(
                             item("ask.admin.models", "PAGE"),
-                            item("ask.admin.models", "PAGE")))))
+                            item("ask.admin.models", "PAGE")), null)))
                     .hasMessageContaining("重复");
         }
 
@@ -103,7 +105,7 @@ class PermissionReportingServiceTest {
         @DisplayName("★ kind 不合法 → 拒绝并列出可选项")
         void rejectsBadKind() {
             assertThatThrownBy(() -> service.report("ask", new AppInputs.PermissionReport(
-                    "1.0", List.of(item("ask.admin.models", "WRONG")))))
+                    "1.0", List.of(item("ask.admin.models", "WRONG")), null)))
                     .hasMessageContaining("不支持的 kind")
                     .hasMessageContaining("MODULE");
         }
@@ -116,7 +118,7 @@ class PermissionReportingServiceTest {
 
             assertThatThrownBy(() -> service.report("ask", new AppInputs.PermissionReport(
                     "1.0", List.of(new AppInputs.PermissionItem(
-                            "ask.admin.models", "模型", "PAGE", "ask.admin", false)))))
+                            "ask.admin.models", "模型", "PAGE", "ask.admin", false)), null)))
                     .hasMessageContaining("不在本次上报里");
         }
 
@@ -128,7 +130,7 @@ class PermissionReportingServiceTest {
 
             var r = service.report("ask", new AppInputs.PermissionReport("1.0", List.of(
                     item("ask.admin", "MODULE"),
-                    new AppInputs.PermissionItem("ask.admin.models", "模型", "PAGE", "ask.admin", false))));
+                    new AppInputs.PermissionItem("ask.admin.models", "模型", "PAGE", "ask.admin", false)), null));
 
             assertThat(r.pendingAdded()).isEqualTo(2);
         }
@@ -145,7 +147,7 @@ class PermissionReportingServiceTest {
             when(permissions.selectByCode(anyString(), anyString())).thenReturn(null);
 
             var r = service.report("ask", new AppInputs.PermissionReport(
-                    "1.0", List.of(item("ask.admin.models", "PAGE"))));
+                    "1.0", List.of(item("ask.admin.models", "PAGE")), null));
 
             assertThat(r.pendingAdded()).isEqualTo(1);
             verify(pending).insertPending(eq("t_default"), eq("ask"),
@@ -166,7 +168,7 @@ class PermissionReportingServiceTest {
 
             var r = service.report("ask", new AppInputs.PermissionReport(
                     "1.0", List.of(new AppInputs.PermissionItem(
-                            "ask.admin.models", "新标签", "PAGE", "ask.admin", false))));
+                            "ask.admin.models", "新标签", "PAGE", "ask.admin", false)), null));
 
             assertThat(r.updated()).isEqualTo(1);
             verify(permissions).updateMeta(anyString(), eq("ask.admin.models"),
@@ -185,7 +187,7 @@ class PermissionReportingServiceTest {
                             "PAGE", null, false, 1, null));
 
             service.report("ask", new AppInputs.PermissionReport(
-                    "1.0", List.of(item("ask.admin.models", "PAGE"))));
+                    "1.0", List.of(item("ask.admin.models", "PAGE")), null));
 
             // **不 retire、不删除。** 区分不了"真删了"和"上报有 bug / 降级"，
             // 所以交给管理员手动确认
@@ -195,7 +197,7 @@ class PermissionReportingServiceTest {
         @Test
         @DisplayName("★ 空清单 → 不做任何变更（也不报错）")
         void emptyReportDoesNothing() {
-            var r = service.report("ask", new AppInputs.PermissionReport("1.0", List.of()));
+            var r = service.report("ask", new AppInputs.PermissionReport("1.0", List.of(), null));
 
             assertThat(r.pendingAdded()).isZero();
             verify(pending, never()).insertPending(any(), any(), any(), any(), any(), any(), anyBoolean());
@@ -206,7 +208,7 @@ class PermissionReportingServiceTest {
         @DisplayName("应用不存在 → 拒绝")
         void unknownAppRejected() {
             assertThatThrownBy(() -> service.report("nope", new AppInputs.PermissionReport(
-                    "1.0", List.of(item("nope.x", "PAGE")))))
+                    "1.0", List.of(item("nope.x", "PAGE")), null)))
                     .hasMessageContaining("应用不存在");
         }
     }

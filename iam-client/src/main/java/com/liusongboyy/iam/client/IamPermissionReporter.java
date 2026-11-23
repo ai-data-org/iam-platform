@@ -78,9 +78,29 @@ public class IamPermissionReporter {
      * @throws IllegalStateException IAM 不可用、凭据缺失或响应无法解析
      */
     public Result report(String appVersion, List<Item> items) {
+        return report(appVersion, items, List.of());
+    }
+
+    /**
+     * 上报权限清单与管理页导航。
+     *
+     * <p>两者一起上报而不是分成两个接口：它们是同一份代码的产物
+     * （应用的路由表里一页管理页同时声明了 path 与 permission）。
+     * 分开就要发两次请求、处理两个失败态，而且第二份迟早会漏报。
+     *
+     * @param nav 管理页导航。**可以为空**——没有管理页的应用不上报
+     */
+    public Result report(String appVersion, List<Item> items, List<NavEntry> nav) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("appVersion", appVersion);
         body.put("permissions", items.stream().map(IamPermissionReporter::toPayload).toList());
+        if (nav != null && !nav.isEmpty()) {
+            // IAM 侧的导航分组是「分组 → 项」。现在只支持一个分组：
+            // 一个应用的管理台就是一个导航带，拆成多个分组没有实际场景
+            body.put("nav", Map.of("sections", List.of(Map.of(
+                    "label", navLabel(items),
+                    "items", nav.stream().map(IamPermissionReporter::navPayload).toList()))));
+        }
 
         Map<String, Object> response;
         try {
@@ -112,6 +132,35 @@ public class IamPermissionReporter {
                 intOf(data.get("updated")), intOf(data.get("unchanged")));
     }
 
+    /**
+     * 导航分组的标题。
+     *
+     * <p>从模块节点的 label 里取第一个（问数的是「问数管理台」，
+     * 去掉「管理台」三个字作为分组名）。取不到就用 {@code appCode} 的
+     * 大写形式——分组标题缺失比标题不好看更糟。
+     */
+    private String navLabel(List<Item> items) {
+        for (Item i : items) {
+            if ("MODULE".equals(i.kind()) && i.label() != null) {
+                return i.label().replace("管理台", "").trim();
+            }
+        }
+        return appCode.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private static Map<String, Object> navPayload(NavEntry e) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("label", e.label());
+        out.put("path", e.path());
+        if (e.permission() != null && !e.permission().isBlank()) {
+            out.put("permission", e.permission());
+        }
+        if (e.anyPermission() != null && !e.anyPermission().isEmpty()) {
+            out.put("anyPermission", e.anyPermission());
+        }
+        return out;
+    }
+
     private static Map<String, Object> toPayload(Item item) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", item.code());
@@ -140,6 +189,19 @@ public class IamPermissionReporter {
      */
     public record Item(String code, String label, String kind, String parent,
                        boolean sensitive) {
+    }
+
+    /**
+     * 一个管理页导航项。
+     *
+     * @param path 浏览器真实路径（含 {@code /app} 前缀）。IAM 渲染的是
+     *             {@code <a href>}，它不知道也不该知道应用怎么部署
+     */
+    public record NavEntry(String label, String path, String permission,
+                           List<String> anyPermission) {
+        public NavEntry {
+            anyPermission = anyPermission == null ? List.of() : List.copyOf(anyPermission);
+        }
     }
 
     /** IAM 的处理结果。 */

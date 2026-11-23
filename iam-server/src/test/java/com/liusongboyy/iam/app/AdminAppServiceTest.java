@@ -57,7 +57,7 @@ class AdminAppServiceTest {
     /** mapper 返回的行：只有表里的列。 */
     private static AppRow row(String code, String clientId) {
         return new AppRow(1L, code, "问数", "desc", "WEB_APP", clientId,
-                true, "admin", LocalDateTime.now());
+                true, "admin", LocalDateTime.now(), null);
     }
 
     @Nested
@@ -371,7 +371,7 @@ class AdminAppServiceTest {
         void refusesTypeNeedingRedirectWithoutOne() {
             when(apps.selectById(anyString(), eq(1L))).thenReturn(
                     new AppRow(1L, "svc", "服务", null, "SERVICE", "svc-app",
-                            true, null, LocalDateTime.now()));
+                            true, null, LocalDateTime.now(), null));
             when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
             when(clients.findByClientId("svc-app")).thenReturn(
                     RegisteredClient.withId("c1").clientId("svc-app")
@@ -413,7 +413,7 @@ class AdminAppServiceTest {
         void staysDisabledAfterEdit() {
             when(apps.selectById(anyString(), eq(1L))).thenReturn(
                     new AppRow(1L, "ask", "问数", null, "WEB_APP", "ask-app",
-                            false, null, LocalDateTime.now()));
+                            false, null, LocalDateTime.now(), null));
             when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
             when(clients.findByClientId("ask-app")).thenReturn(
                     RegisteredClient.withId("c1").clientId("ask-app")

@@ -5,6 +5,7 @@ import com.liusongboyy.iam.app.AppInputs;
 import com.liusongboyy.iam.app.AppMapper;
 import com.liusongboyy.iam.app.AppRow;
 import com.liusongboyy.iam.config.IamProperties;
+import com.liusongboyy.iam.nav.AdminNavService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -61,13 +62,16 @@ public class PermissionReportingService {
     private final PermissionMapper permissions;
     private final PendingMapper pending;
     private final AppMapper apps;
+    private final AdminNavService nav;
     private final IamProperties properties;
 
     public PermissionReportingService(PermissionMapper permissions, PendingMapper pending,
-                                      AppMapper apps, IamProperties properties) {
+                                      AppMapper apps, AdminNavService nav,
+                                      IamProperties properties) {
         this.permissions = permissions;
         this.pending = pending;
         this.apps = apps;
+        this.nav = nav;
         this.properties = properties;
     }
 
@@ -144,6 +148,12 @@ public class PermissionReportingService {
             } else {
                 unchanged++;
             }
+        }
+
+        // 导航：校验后存。**放在权限校验之后**——导航项引用的码必须在
+        // 本次上报或库里已有，否则那一项永远不会显示
+        if (input.nav() != null) {
+            nav.saveNav(appCode, input.nav());
         }
 
         apps.touchLastReport(tenant, app.id());

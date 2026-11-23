@@ -22,7 +22,14 @@ public record AppRow(
         String clientId,
         boolean enabled,
         String owner,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        /**
+         * 应用上报的管理页导航（原始 JSON）。
+         *
+         * <p>可为空：没上报过导航的应用。**存储的是应用上报的原样内容**，
+         * 不含 {@code appCode}——那样应用改自己的编码不影响存储。
+         */
+        String navJson
 ) {
     public AppType type() {
         return AppType.parse(appType);
