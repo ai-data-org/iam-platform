@@ -64,17 +64,28 @@ public class AdminNavService {
      *
      * <p><b>与前端 {@code router.ts} 的 {@code ADMIN_PAGES} 保持一致</b>，
      * 由 {@code AdminNavConsistencyTest} 兜住。
+     *
+     * <h2>路径是相对的，因为 vue-router 会加 base</h2>
+     *
+     * <p>前端渲染 IAM 自己的项用 {@code <RouterLink :to>}，它会自动加上
+     * router base {@code /iam/app/}。这里写完整路径的话会拼成
+     * {@code /iam/app/iam/app/admin/users}——实测踩到过，五个导航项全部 404。
+     *
+     * <p><b>而外部链接（别的应用）必须是完整路径</b>，因为渲染成
+     * {@code <a href>}，没有 base 可加。两者语义不同，见
+     * {@code isExternal} 的判据：以 {@code /iam/app/} 开头的是"自己人"。
+     *
+     * <p>判据反过来也成立：这里写 {@code /admin/users}（不以 {@code /iam/app/}
+     * 开头），前端就会把它当成外部链接渲染成 {@code <a href="/admin/users">}，
+     * 那个地址在网关上是 404。所以 {@code AdminNavServiceTest} 要断言
+     * IAM 自己的项确实以 {@code /admin/} 开头。
      */
     private static final List<NavItem> IAM_ITEMS = List.of(
-            new NavItem("用户", "/iam/app/admin/users",
-                    PermissionCatalog.IAM_USERS, null),
-            new NavItem("组织", "/iam/app/admin/orgs",
-                    PermissionCatalog.IAM_ORGS, null),
-            new NavItem("角色", "/iam/app/admin/roles",
-                    PermissionCatalog.IAM_ROLES, null),
-            new NavItem("应用", "/iam/app/admin/apps",
-                    PermissionCatalog.IAM_APPS, null),
-            new NavItem("权限审核", "/iam/app/admin/permissions",
+            new NavItem("用户", "/admin/users", PermissionCatalog.IAM_USERS, null),
+            new NavItem("组织", "/admin/orgs", PermissionCatalog.IAM_ORGS, null),
+            new NavItem("角色", "/admin/roles", PermissionCatalog.IAM_ROLES, null),
+            new NavItem("应用", "/admin/apps", PermissionCatalog.IAM_APPS, null),
+            new NavItem("权限审核", "/admin/permissions",
                     PermissionCatalog.IAM_PERMISSIONS_REVIEW, null)
     );
 

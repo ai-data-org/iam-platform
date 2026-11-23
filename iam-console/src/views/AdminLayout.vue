@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logout } from '../api/auth'
 import { errorMessage } from '../api/http'
-import { isExternal, listNav, type NavSection } from '../api/nav'
+import { listNav, resolveHref, type NavItem, type NavSection } from '../api/nav'
 import UserMenu from '../components/UserMenu.vue'
 import { session } from '../composables/useSession'
 
@@ -37,14 +37,46 @@ async function loadNav(): Promise<void> {
 
 onMounted(loadNav)
 
-/** 有 2 个以上分组时才显示分组标签——只有一个应用时加分隔是噪音。 */
-const showGroupLabels = computed(() => navSections.value.length > 1)
+/**
+ * 当前所在的导航组。
+ *
+ * <h2>为什么只展开一组</h2>
+ *
+ * <p>13 个导航项平铺时顶栏要换行、每项被压扁，扫一眼看不出哪些属于
+ * 哪个系统。改成「当前应用展开、其他应用收进下拉」之后：
+ *
+ * <ul>
+ *   <li>顶栏最多 8 项，一屏放得下</li>
+ *   <li>「我在哪个系统里」一目了然——当前组的项是高亮的</li>
+ *   <li>切到别的应用仍是一次点击（下拉 → 点项）</li>
+ * </ul>
+ *
+ * <p>IAM 是枢纽，默认展开的永远是它——用户从 IAM 的管理台出发。
+ * 跳到问数之后看到的是问数自己的外壳，与本组件无关。
+ */
+const currentSection = computed<NavSection | null>(
+  () => navSections.value.find((s) => s.appCode === 'iam') ?? navSections.value[0] ?? null,
+)
+
+/** 其他应用：收进「应用」下拉。 */
+const otherSections = computed(() =>
+  navSections.value.filter((s) => s !== currentSection.value),
+)
+
+const appsOpen = ref(false)
+
+const totalOtherItems = computed(() =>
+  otherSections.value.reduce((n, s) => n + s.items.length, 0),
+)
 
 function isActive(path: string): boolean {
-  // 外部链接（别的应用的页面）不该在 IAM 的导航里高亮——
-  // 用户点了就跳走了，回来时它也不该看起来是"当前页"
-  if (isExternal({ label: '', path })) return false
+  // IAM 自己的项用相对路由路径，与 route.path 同一形式
   return route.path.startsWith(path)
+}
+
+/** 外部项的完整地址（下拉里用 <a href>）。 */
+function hrefOf(item: NavItem, appCode: string): string {
+  return resolveHref(item, appCode)
 }
 
 /**
@@ -57,8 +89,11 @@ function isActive(path: string): boolean {
  */
 const menuOpen = ref(false)
 
+// 切路由时把两个浮层都关掉：不关的话用户点了导航项，
+// 页面换了但抽屉/下拉还盖着
 watch(() => route.fullPath, () => {
   menuOpen.value = false
+  appsOpen.value = false
 })
 
 const displayName = computed(
@@ -112,21 +147,13 @@ async function doLogout(): Promise<void> {
       </button>
 
       <nav id="main-nav" class="nav" :class="{ 'nav-open': menuOpen }" aria-label="账号中心导航">
-        <template v-for="section in navSections" :key="section.appCode">
-          <span v-if="showGroupLabels" class="nav-group">{{ section.label }}</span>
-          <template v-for="item in section.items" :key="item.path">
-            <!--
-              跳到别的应用用 <a>，不是 RouterLink。
-              后者会让 vue-router 接管，而 /app/admin/* 不在 IAM 的路由表里——
-              表现是页面空白但地址栏变了，而这类错误在代码里看不出来。
-            -->
-            <a
-              v-if="isExternal(item)"
-              :href="item.path"
-              class="nav-item"
-            >{{ item.label }}</a>
+        <!--
+          当前应用（IAM 自己）的项：平铺。
+          用 <RouterLink>，它会自动加上 router base /iam/app/。
+        -->
+        <template v-if="currentSection">
+          <template v-for="item in currentSection.items" :key="item.path">
             <RouterLink
-              v-else
               :to="item.path"
               class="nav-item"
               :class="{ 'nav-item-active': isActive(item.path) }"
@@ -135,6 +162,53 @@ async function doLogout(): Promise<void> {
             </RouterLink>
           </template>
         </template>
+
+        <!--
+          其他应用：收进下拉。
+
+          13 个项平铺时顶栏要换行、每项被压扁，扫一眼看不出哪些属于
+          哪个系统。收起之后顶栏最多 8 项，一屏放得下。
+
+          下拉里的链接用 <a href>：那些路径不在 IAM 的路由表里，
+          RouterLink 会让 vue-router 接管，表现是页面空白但地址栏变了。
+        -->
+        <div v-if="otherSections.length > 0" class="apps-menu">
+          <button
+            class="nav-item apps-trigger"
+            type="button"
+            :aria-expanded="appsOpen"
+            aria-haspopup="true"
+            :class="{ 'apps-trigger-open': appsOpen }"
+            @click="appsOpen = !appsOpen"
+          >
+            其他应用
+            <span class="apps-count">{{ totalOtherItems }}</span>
+            <svg class="caret" viewBox="0 0 10 6" aria-hidden="true">
+              <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" />
+            </svg>
+          </button>
+
+          <!--
+            桌面：靠 appsOpen 控制显示，绝对定位浮在下方。
+            窄屏：CSS 强制显示（抽屉本来就是纵向列表，下拉没有意义）——
+            v-if 会把它整个拿掉，那样窄屏就看不到其他应用的项了。
+          -->
+          <div class="apps-pop" :class="{ 'apps-pop-open': appsOpen }" role="menu">
+            <div v-for="section in otherSections" :key="section.appCode" class="apps-group">
+              <p class="apps-group-label">{{ section.label }}</p>
+              <a
+                v-for="item in section.items"
+                :key="item.path"
+                :href="hrefOf(item, section.appCode)"
+                class="apps-item"
+                role="menuitem"
+              >
+                {{ item.label }}
+                <span class="apps-item-arrow" aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
 
         <!-- 加载失败时的兜底：至少让 IAM 自己的管理页能用 -->
         <span v-if="navError" class="nav-error" :title="navError">导航加载失败</span>
@@ -234,21 +308,100 @@ async function doLogout(): Promise<void> {
   min-width: 0;
 }
 
-/* 分组标签：小写字母间距，作为"这一段属于哪个系统"的提示 */
-.nav-group {
+/* ── 其他应用下拉 ── */
+.apps-menu {
+  position: relative;
+}
+
+.apps-trigger {
+  gap: 6px;
+  color: var(--ink-soft);
+}
+
+.apps-trigger-open {
+  background: var(--surface);
+  color: var(--accent-deep);
+}
+
+.apps-count {
   display: inline-flex;
   align-items: center;
-  padding: 0 6px 0 10px;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.caret {
+  width: 8px;
+  height: 6px;
+  opacity: 0.6;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.apps-trigger-open .caret {
+  transform: rotate(180deg);
+}
+
+.apps-pop {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.24);
+}
+
+.apps-pop-open {
+  display: block;
+}
+
+.apps-group + .apps-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.apps-group-label {
+  margin: 0;
+  padding: 5px 10px 3px;
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-faint);
-  white-space: nowrap;
 }
 
-.nav-group:first-child {
-  padding-left: 4px;
+.apps-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.apps-item:hover {
+  background: var(--accent-soft);
+}
+
+/* 箭头表示"会离开 IAM 管理台"——心里有数比跳过去才发现好 */
+.apps-item-arrow {
+  font-size: 11px;
+  color: var(--ink-faint);
 }
 
 .nav-error {
@@ -389,6 +542,10 @@ async function doLogout(): Promise<void> {
     left: 0;
     right: 0;
     flex-direction: column;
+    /* 桌面那套 flex-wrap: wrap 在这里必须关掉：
+       抽屉是纵向列表，wrap 会让分组并排成两栏（实测踩到） */
+    flex-wrap: nowrap;
+    align-items: stretch;
     gap: 2px;
     padding: var(--space-2);
     border-radius: 0;
@@ -406,8 +563,14 @@ async function doLogout(): Promise<void> {
       opacity var(--duration-fast) var(--ease-out);
   }
 
+  /*
+   * 抽屉展开。max-height 要够大：13 个项 + 两个分组标题在手机上
+   * 约 700px，320px 会截断——表现是"下面的项看不见但页面能滚"，
+   * 而用户不知道该滚。
+   */
   .nav-open {
-    max-height: 320px;
+    max-height: min(80dvh, 900px);
+    overflow-y: auto;
     opacity: 1;
     pointer-events: auto;
   }
@@ -415,6 +578,34 @@ async function doLogout(): Promise<void> {
   .nav-item {
     padding: 11px 14px;
     border-radius: var(--radius);
+  }
+
+  /*
+   * 窄屏：下拉变成抽屉里的一个区块，**始终展开**。
+   *
+   * 触发器隐藏是因为抽屉本身就是一个列表——再套一个"点开才能看到"的
+   * 下拉，用户要连点两次才能到另一个应用的管理页。
+   */
+  .apps-menu {
+    width: 100%;
+    /* 与上面的 IAM 项之间加一条分隔，视觉上分成两段 */
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+
+  .apps-trigger {
+    display: none;
+  }
+
+  .apps-pop {
+    display: block;
+    position: static;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background: transparent;
   }
 
   .nav-item-active {
