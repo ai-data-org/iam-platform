@@ -125,38 +125,49 @@ async function save(): Promise<void> {
       <p v-if="loading" class="note">加载中…</p>
       <p v-if="error" class="note note-danger" role="alert">{{ error }}</p>
 
+      <!--
+        四层：应用 → 模块 → 页面 → 动作。
+
+        曾经是三层（模块 → 页面 → 动作），那时模块就是顶层。现在树按应用
+        分组，应用节点是新的顶层——不加这一层的话模块会被当成页面渲染，
+        显示成一排不知所谓的复选框。
+      -->
       <div v-if="!loading" class="tree">
-        <section v-for="module in catalog" :key="module.code" class="module">
-          <h3 class="module-title">{{ module.label }}</h3>
+        <section v-for="app in catalog" :key="app.code" class="app">
+          <h3 class="app-title">{{ app.label }}</h3>
 
-          <div v-for="page in module.children" :key="page.code" class="page">
-            <label class="row row-page">
-              <input
-                type="checkbox"
-                :checked="isPageFullySelected(page)"
-                :indeterminate.prop="isPagePartiallySelected(page)"
-                :disabled="isBuiltinSuper"
-                @change="togglePage(page, ($event.target as HTMLInputElement).checked)"
-              />
-              <span class="row-label">{{ page.label }}</span>
-              <span class="row-code mono">{{ page.code }}</span>
-            </label>
+          <div v-for="module in app.children" :key="module.code" class="module">
+            <h4 class="module-title">{{ module.label }}</h4>
 
-            <label v-for="action in page.children" :key="action.code" class="row row-action">
-              <input
-                type="checkbox"
-                :checked="selected.has(action.code)"
-                :disabled="isBuiltinSuper"
-                @change="
-                  toggleAction(page, action.code, ($event.target as HTMLInputElement).checked)
-                "
-              />
-              <span class="row-label">
-                {{ action.label }}
-                <span v-if="action.sensitive" class="tag tag-warn">敏感</span>
-              </span>
-              <span class="row-code mono">{{ action.code }}</span>
-            </label>
+            <div v-for="page in module.children" :key="page.code" class="page">
+              <label class="row row-page">
+                <input
+                  type="checkbox"
+                  :checked="isPageFullySelected(page)"
+                  :indeterminate.prop="isPagePartiallySelected(page)"
+                  :disabled="isBuiltinSuper"
+                  @change="togglePage(page, ($event.target as HTMLInputElement).checked)"
+                />
+                <span class="row-label">{{ page.label }}</span>
+                <span class="row-code mono">{{ page.code }}</span>
+              </label>
+
+              <label v-for="action in page.children" :key="action.code" class="row row-action">
+                <input
+                  type="checkbox"
+                  :checked="selected.has(action.code)"
+                  :disabled="isBuiltinSuper"
+                  @change="
+                    toggleAction(page, action.code, ($event.target as HTMLInputElement).checked)
+                  "
+                />
+                <span class="row-label">
+                  {{ action.label }}
+                  <span v-if="action.sensitive" class="tag tag-warn">敏感</span>
+                </span>
+                <span class="row-code mono">{{ action.code }}</span>
+              </label>
+            </div>
           </div>
         </section>
       </div>
@@ -195,6 +206,29 @@ async function save(): Promise<void> {
 .tree {
   display: grid;
   gap: var(--space-5);
+}
+
+/*
+ * 应用层：**视觉上要最重**。
+ *
+ * 它是"这些权限属于哪个系统"的答案，比模块名更重要——
+ * 管理员扫一眼就该知道自己在给哪个应用授权。
+ */
+.app + .app {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line-strong);
+}
+
+.app-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-base);
+  font-weight: 720;
+  color: var(--ink);
+}
+
+/* 模块层：比应用淡，比页面重 */
+.module + .module {
+  margin-top: var(--space-4);
 }
 
 .module-title {

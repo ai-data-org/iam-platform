@@ -51,13 +51,54 @@ class PermissionTreeServiceTest {
 
         var tree = service.tree();
 
+        // 顶层是**应用**，不是模块
         assertThat(tree).hasSize(1);
-        assertThat(tree.get(0).code()).isEqualTo("ask.admin");
-        assertThat(tree.get(0).children()).hasSize(1);
-        assertThat(tree.get(0).children().get(0).code()).isEqualTo("ask.admin.models");
-        assertThat(tree.get(0).children().get(0).children())
+        assertThat(tree.get(0).code()).isEqualTo("ask");
+        assertThat(tree.get(0).kind()).isEqualTo(PermissionCatalog.Kind.MODULE);
+
+        // 应用下面是模块
+        var admin = tree.get(0).children();
+        assertThat(admin).hasSize(1);
+        assertThat(admin.get(0).code()).isEqualTo("ask.admin");
+        assertThat(admin.get(0).children().get(0).code()).isEqualTo("ask.admin.models");
+        assertThat(admin.get(0).children().get(0).children())
                 .extracting(PermissionCatalog.Node::code)
                 .containsExactly("ask.admin.models.write");
+    }
+
+    @Test
+    @DisplayName("★ 同一应用下的多个模块归到**一个**应用节点下")
+    void modulesOfSameAppGroupedTogether() {
+        // 这是修复前的问题：ask 的「问数管理台」与「问数页」在树里并列，
+        // 管理员看不出它们同属一个应用
+        when(permissions.selectActive(anyString())).thenReturn(List.of(
+                row(1, "ask.admin", "MODULE", null),
+                row(2, "ask.ui", "MODULE", null),
+                row(3, "iam", "MODULE", null)));
+
+        var tree = service.tree();
+
+        assertThat(tree).extracting(PermissionCatalog.Node::code)
+                .as("顶层按应用分，只有 ask 与 iam 两个")
+                .containsExactlyInAnyOrder("ask", "iam");
+
+        var ask = tree.stream().filter(n -> n.code().equals("ask")).findFirst().orElseThrow();
+        assertThat(ask.children()).extracting(PermissionCatalog.Node::code)
+                .as("ask 的两个模块收在同一个应用节点下")
+                .containsExactlyInAnyOrder("ask.admin", "ask.ui");
+    }
+
+    @Test
+    @DisplayName("★ 应用级节点不可勾选（勾一个应用没有语义）")
+    void appNodeNotSelectable() {
+        when(permissions.selectActive(anyString())).thenReturn(List.of(
+                row(1, "ask.admin", "MODULE", null),
+                row(2, "ask.admin.models", "PAGE", "ask.admin")));
+
+        assertThat(service.allCodes())
+                .as("appCode 本身不该出现在可勾选集合里")
+                .doesNotContain("ask")
+                .contains("ask.admin.models");
     }
 
     @Test
@@ -72,7 +113,11 @@ class PermissionTreeServiceTest {
         assertThat(tree)
                 .as("丢弃会让它从配置界面消失，而管理员会以为权限没了")
                 .hasSize(1);
-        assertThat(tree.get(0).code()).isEqualTo("ask.admin.models");
+        // 应用 → 孤儿子节点（它自己成了模块层）
+        assertThat(tree.get(0).code()).isEqualTo("ask");
+        assertThat(tree.get(0).children())
+                .extracting(PermissionCatalog.Node::code)
+                .containsExactly("ask.admin.models");
     }
 
     @Test

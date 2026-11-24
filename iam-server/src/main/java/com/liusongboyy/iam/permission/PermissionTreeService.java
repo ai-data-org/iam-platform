@@ -151,9 +151,36 @@ public class PermissionTreeService {
             }
         }
 
-        List<PermissionCatalog.Node> tree = new ArrayList<>(roots.size());
+        /*
+         * **按应用分组**，每个应用一个顶层节点。
+         *
+         * 之前是"库里有哪些顶层模块就并列显示哪些"——于是 ask 的两个模块
+         * （问数管理台、问数页）与 iam 的模块三个并列。管理员看到的是
+         * 「IAM 账号中心 / 问数管理台 / 问数页」，看不出后两个是同一个应用。
+         *
+         * 现在按 app_code 归组：
+         *
+         *   IAM  → 用户 / 组织 / 角色 / 应用 / 权限审核
+         *   问数 → 问数管理台（数据源/模型/…）、问数页（图表/反馈）
+         *
+         * 应用级的顶层节点**不可勾选**：它只是分组，勾一个"应用"没有语义。
+         */
+        Map<String, List<PermissionRow>> rootsByApp = new LinkedHashMap<>();
         for (PermissionRow root : roots) {
-            tree.add(toNode(root, childrenOf));
+            rootsByApp.computeIfAbsent(root.appCode(), k -> new ArrayList<>()).add(root);
+        }
+
+        List<PermissionCatalog.Node> tree = new ArrayList<>(rootsByApp.size());
+        for (Map.Entry<String, List<PermissionRow>> e : rootsByApp.entrySet()) {
+            List<PermissionCatalog.Node> children = new ArrayList<>();
+            for (PermissionRow root : e.getValue()) {
+                children.add(toNode(root, childrenOf));
+            }
+            tree.add(new PermissionCatalog.Node(
+                    // 应用级节点的 code 是 appCode 本身，但**不可勾选**——
+                    // 它不在 codes 集合里（见下面 collect），所以前端勾不上
+                    e.getKey(), appLabel(e.getKey()), PermissionCatalog.Kind.MODULE,
+                    false, children));
         }
 
         Set<String> codes = new LinkedHashSet<>();
@@ -171,6 +198,24 @@ public class PermissionTreeService {
         log.debug("权限树已重建：{} 个节点，{} 个可勾选", rows.size(), codes.size());
         return new Snapshot(tree, Set.copyOf(codes), List.copyOf(rows),
                 Map.copyOf(parentOf), System.currentTimeMillis() + ttlMillis);
+    }
+
+    /**
+     * 应用的显示名。
+     *
+     * <p>写死两个已知应用而不是查库：{@code iam_app.name} 是管理员可改的
+     * 展示名（"问数" 可能被改成 "智能问数"），而权限树里需要的是**稳定的
+     * 应用身份**——改个名字不该让权限树的标题跟着变。
+     *
+     * <p>未知应用兜底成 appCode 本身：新接入的应用在管理员给它起中文名之前
+     * 显示编码，比显示空白好。
+     */
+    private static String appLabel(String appCode) {
+        return switch (appCode) {
+            case "iam" -> "账号中心";
+            case "ask" -> "问数";
+            default -> appCode;
+        };
     }
 
     private static PermissionCatalog.Node toNode(PermissionRow row,
