@@ -224,6 +224,29 @@ class AdminNavServiceTest {
         }
 
         @Test
+        @DisplayName("★ 首次上报：码还在待审核 → 出现在本次上报里就放行")
+        void acceptsCodeFromCurrentReport() {
+            // 主表里没有 guard.*（首次接入，全在 pending）
+            var r = report(new NavItem("事件", "/app/incidents",
+                    "guard.alert.view", null));
+
+            service.saveNav("guard", r, Set.of("guard.alert.view", "guard.admin.checks"));
+
+            verify(apps).updateNavJson(eq("t_default"), eq("guard"), anyString());
+        }
+
+        @Test
+        @DisplayName("★ 但本次上报里没有的码仍然拒收（不放松原校验）")
+        void stillRejectsCodeOutsideReport() {
+            var r = report(new NavItem("事件", "/app/incidents",
+                    "guard.alert.view", null));
+
+            assertThatThrownBy(() -> service.saveNav("guard", r, Set.of("guard.admin.checks")))
+                    .isInstanceOf(IamAdminException.class)
+                    .hasMessageContaining("guard.alert.view");
+        }
+
+        @Test
         @DisplayName("★ 权限码不存在 → 拒收，并说清后果")
         void rejectsUnknownPermission() {
             var r = report(new NavItem("模型", "/app/admin/models",

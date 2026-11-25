@@ -171,10 +171,39 @@ public class AdminNavService {
      * @throws IamAdminException 校验不过
      */
     public void saveNav(String appCode, NavReport report) {
+        saveNav(appCode, report, Set.of());
+    }
+
+    /**
+     * 带「本次上报里的码」的版本。**只有权限上报会用它**。
+     *
+     * <h2>不带它为什么是死锁</h2>
+     *
+     * <p>{@link #saveNav(String, NavReport)} 的校验基准是 {@code tree.allCodes()}，
+     * 也就是**库里已审核生效**的码。而新接入的应用第一次上报时，
+     * 它的码全部躺在 {@code iam_permission_pending} 里等审核——
+     * 主表里一条都没有。
+     *
+     * <p>于是「导航项引用的码必须已存在」这条校验会把整批上报拒掉，
+     * 而那个校验的本意恰恰是"导航项引用的码必须在**本次上报**里"。
+     * 结果：新应用永远接不进来，除非有人手工往主表灌种子。
+     * 实测踩到：数据质量平台首次接入，上报被自己的导航校验拒了。
+     *
+     * <p>所以把"本次上报的码"作为白名单传进来。它**不放松**任何别的校验，
+     * 也不写库——待审核的码仍然要管理员确认后才进主表，
+     * 导航在审核前不会显示给任何人（{@code navFor} 按 granted 过滤，
+     * 而 granted 来自主表）。
+     *
+     * @param reportedNow 本次上报的码。可为空（那就是旧行为）
+     */
+    public void saveNav(String appCode, NavReport report, Set<String> reportedNow) {
         if (report == null) {
             return;
         }
-        Set<String> known = tree.allCodes();
+        Set<String> known = new LinkedHashSet<>(tree.allCodes());
+        if (reportedNow != null) {
+            known.addAll(reportedNow);
+        }
 
         for (NavReport.Section s : report.sections()) {
             if (s.label() == null || s.label().isBlank()) {

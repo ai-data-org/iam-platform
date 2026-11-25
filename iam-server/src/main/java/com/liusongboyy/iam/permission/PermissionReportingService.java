@@ -151,9 +151,13 @@ public class PermissionReportingService {
         }
 
         // 导航：校验后存。**放在权限校验之后**——导航项引用的码必须在
-        // 本次上报或库里已有，否则那一项永远不会显示
+        // 本次上报或库里已有，否则那一项永远不会显示。
+        //
+        // **必须把 seen 传进去**：新接入的应用首次上报时，它的码全部在
+        // iam_permission_pending 里等审核，主表一条都没有。只按主表校验
+        // 会把整批上报拒掉，于是那个应用永远接不进来（实测踩到）。
         if (input.nav() != null) {
-            nav.saveNav(appCode, input.nav());
+            nav.saveNav(appCode, input.nav(), seen);
         }
 
         apps.touchLastReport(tenant, app.id());
