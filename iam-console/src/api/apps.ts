@@ -103,8 +103,63 @@ export function appTypeMeta(type: AppType): AppTypeMeta {
 
 // 管理面返回 Result<T> 信封，get/post 不解包——所以这里显式取 .data
 
-export async function listApps(): Promise<AppView[]> {
-  return (await get<Envelope<AppView[]>>('/iam/admin/apps')).data
+/** 一页数据。与 admin.ts 的 `Page<T>` 同形，两个模块各自独立。 */
+export interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
+
+export interface AppQuery {
+  page?: number
+  size?: number
+  /** 同时搜应用名、编码、说明、负责人与客户端 id。 */
+  keyword?: string
+  appType?: AppType
+  enabled?: boolean
+}
+
+/**
+ * 分页的应用列表。
+ *
+ * 返回里**包含内置客户端**（`builtin=true`），且它们排在托管应用之后——
+ * 内置的那几个是背景信息，不该挤掉管理员真正在管理的应用。
+ * 所以翻页时最后一页可能是内置，`total` 也是两者之和。
+ */
+export async function listApps(query: AppQuery = {}): Promise<Page<AppView>> {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.size) params.set('size', String(query.size))
+  if (query.keyword) params.set('keyword', query.keyword)
+  if (query.appType) params.set('appType', query.appType)
+  if (query.enabled !== undefined) params.set('enabled', String(query.enabled))
+  const qs = params.toString()
+  return (await get<Envelope<Page<AppView>>>(`/iam/admin/apps${qs ? `?${qs}` : ''}`)).data
+}
+
+/** 顶部统计。只算托管应用——内置客户端没有"停用"这个动作。 */
+export interface AppStats {
+  total: number
+  enabled: number
+  disabled: number
+  /** 设置了负责人的应用数（去重）。 */
+  owners: number
+}
+
+export async function appStats(): Promise<AppStats> {
+  return (await get<Envelope<AppStats>>('/iam/admin/apps/stats')).data
+}
+
+/**
+ * 全量应用清单 —— **只给"共用客户端"提示用**。
+ *
+ * 编辑弹窗要回答"这个 client_id 还被谁在用"，那必须看全部应用：
+ * 只看当前页的话，共用方在别页时提示会凭空消失，而修改 Scope 照样
+ * 会连带影响它。取一次全量（应用规模是十级）比这种静默漏报好。
+ */
+export async function listAllApps(): Promise<AppView[]> {
+  return (await get<Envelope<AppView[]>>('/iam/admin/apps/options')).data
 }
 
 export async function getApp(id: number): Promise<AppView> {

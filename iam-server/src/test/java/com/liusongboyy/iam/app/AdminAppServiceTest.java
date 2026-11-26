@@ -19,6 +19,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -175,7 +177,10 @@ class AdminAppServiceTest {
         @Test
         @DisplayName("★ 内置客户端标 builtin，且 id 为负（防止误改）")
         void builtinClientsAreVisibleAndMarked() {
-            when(apps.selectAll(anyString())).thenReturn(List.of(row("ask", "ask-app")));
+            when(apps.countPage(anyString(), any(), any(), any())).thenReturn(1L);
+            when(apps.selectPage(anyString(), any(), any(), any(), anyInt(), anyLong()))
+                    .thenReturn(List.of(row("ask", "ask-app")));
+            when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of("ask-app"));
             when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
             when(clients.findByClientId("chatdata-web-bff")).thenReturn(
                     RegisteredClient.withId("1").clientId("chatdata-web-bff")
@@ -184,7 +189,7 @@ class AdminAppServiceTest {
                             .redirectUri("http://127.0.0.1:8080/cb")
                             .build());
 
-            var list = service.list();
+            var list = service.list(1, 20, null, null, null).items();
 
             var builtin = list.stream().filter(AppView::builtin).findFirst().orElseThrow();
             assertThat(builtin.clientId()).isEqualTo("chatdata-web-bff");
@@ -197,8 +202,11 @@ class AdminAppServiceTest {
         @Test
         @DisplayName("★ 已登记在 iam_app 的客户端不再作为内置重复出现")
         void claimedClientNotDuplicated() {
-            when(apps.selectAll(anyString()))
+            when(apps.countPage(anyString(), any(), any(), any())).thenReturn(1L);
+            when(apps.selectPage(anyString(), any(), any(), any(), anyInt(), anyLong()))
                     .thenReturn(List.of(row("ask", "chatdata-web-bff")));
+            when(apps.selectClaimedClientIds(anyString()))
+                    .thenReturn(List.of("chatdata-web-bff"));
             when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
             when(clients.findByClientId("chatdata-web-bff")).thenReturn(
                     RegisteredClient.withId("1").clientId("chatdata-web-bff")
@@ -207,10 +215,105 @@ class AdminAppServiceTest {
                             .redirectUri("http://127.0.0.1:8080/cb")
                             .build());
 
-            var list = service.list();
+            var list = service.list(1, 20, null, null, null).items();
 
             assertThat(list).hasSize(1);
             assertThat(list.get(0).builtin()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("列表：分页与筛选")
+    class PageApps {
+
+        /** 内置客户端一个都不存在，让用例只验托管应用的分页行为。 */
+        private void noBuiltins() {
+            when(clients.findByClientId(anyString())).thenReturn(null);
+            when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of());
+        }
+
+        @Test
+        @DisplayName("★ 关键字里的 % 与 _ 是字面量，不是通配符")
+        void keywordWildcardsAreEscaped() {
+            noBuiltins();
+            when(apps.countPage(anyString(), any(), any(), any())).thenReturn(0L);
+
+            service.list(1, 20, "100%_off", null, null);
+
+            verify(apps).countPage("t_default", null, null, "%100!%!_off%");
+        }
+
+        @Test
+        @DisplayName("类型与启用状态透传到 SQL")
+        void filtersArePassedThrough() {
+            noBuiltins();
+            when(apps.countPage(anyString(), any(), any(), any())).thenReturn(0L);
+
+            service.list(1, 20, null, "web_app", true);
+
+            verify(apps).countPage("t_default", "WEB_APP", true, null);
+        }
+
+        @Test
+        @DisplayName("★ 非法类型报错，而不是静默显示全部")
+        void invalidTypeRejected() {
+            assertThatThrownBy(() -> service.list(1, 20, null, "ANDROID", null))
+                    .isInstanceOf(IamAdminException.class);
+        }
+
+        @Test
+        @DisplayName("★ 内置客户端占满整页时不查托管应用页")
+        void builtinsFillPageWithoutManagedQuery() {
+            when(apps.countPage(anyString(), any(), any(), any())).thenReturn(2L);
+            when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of());
+            when(clients.findByClientId("chatdata-web-bff")).thenReturn(
+                    RegisteredClient.withId("1").clientId("chatdata-web-bff")
+                            .clientName("BFF")
+                            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                            .redirectUri("http://127.0.0.1:8080/cb").build());
+            when(clients.findByClientId("ask-resource-server")).thenReturn(
+                    RegisteredClient.withId("2").clientId("ask-resource-server")
+                            .clientName("资源服务")
+                            .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                            .build());
+
+            // 2 个托管 + 2 个内置 = 4 条，每页 2 条 → 第 2 页全是内置
+            var page = service.list(2, 2, null, null, null);
+
+            assertThat(page.total()).isEqualTo(4);
+            assertThat(page.items()).hasSize(2);
+            assertThat(page.items()).allMatch(AppView::builtin);
+            verify(apps, never())
+                    .selectPage(anyString(), any(), any(), any(), anyInt(), anyLong());
+        }
+
+        @Test
+        @DisplayName("第 1 页是托管应用，内置排在其后")
+        void firstPageIsManaged() {
+            when(apps.countPage(anyString(), any(), any(), any())).thenReturn(2L);
+            when(apps.selectPage(anyString(), any(), any(), any(), anyInt(), anyLong()))
+                    .thenReturn(List.of(row("ask", "ask-app"), row("qa", "qa-app")));
+            when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of());
+            when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
+            when(clients.findByClientId(anyString())).thenReturn(null);
+
+            var page = service.list(1, 2, null, null, null);
+
+            assertThat(page.total()).isEqualTo(2);
+            assertThat(page.items()).allMatch(a -> !a.builtin());
+        }
+
+        @Test
+        @DisplayName("顶部统计原样转出")
+        void statsPassThrough() {
+            when(apps.selectStats("t_default"))
+                    .thenReturn(new AppMapper.AppStatsRow(5, 4, 1, 3));
+
+            var stats = service.stats();
+
+            assertThat(stats.total()).isEqualTo(5);
+            assertThat(stats.disabled()).isEqualTo(1);
+            assertThat(stats.owners()).isEqualTo(3);
         }
     }
 

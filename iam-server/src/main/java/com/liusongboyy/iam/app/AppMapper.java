@@ -52,11 +52,110 @@ public interface AppMapper {
             """)
     AppRow selectById(@Param("tenant") String tenant, @Param("id") long id);
 
+    /**
+     * 分页列表。
+     *
+     * <p>关键字搜应用名、编码、说明、负责人与客户端 id：管理员找应用时，
+     * 记得住的多半是名字，但排查问题时手上往往只有一个 client_id。
+     *
+     * <p>{@code enabled} 为 null 表示不筛。**不能传 boolean**——那样
+     * "全部状态"就没法表达，而默认落在"只看启用的"上会让人以为
+     * 停用的应用被删了。
+     *
+     * <p>不含内置客户端：那些不在 {@code iam_app} 里，由
+     * {@code AdminAppService} 合并进来，按同样的筛选条件在内存里过滤。
+     */
+    @Select("""
+            <script>
+            SELECT a.id, a.app_code AS appCode, a.name, a.description,
+                   a.app_type AS appType, a.client_id AS clientId,
+                   a.enabled, a.owner, a.created_at AS createdAt,
+                   a.nav_json AS navJson
+            FROM iam_app a
+            WHERE a.tenant_id = #{tenant}
+            <if test="appType != null"> AND a.app_type = #{appType} </if>
+            <if test="enabled != null"> AND a.enabled = #{enabled} </if>
+            <if test="like != null">
+                AND (a.name LIKE #{like} ESCAPE '!'
+                     OR a.app_code LIKE #{like} ESCAPE '!'
+                     OR a.description LIKE #{like} ESCAPE '!'
+                     OR a.owner LIKE #{like} ESCAPE '!'
+                     OR a.client_id LIKE #{like} ESCAPE '!')
+            </if>
+            ORDER BY a.id
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<AppRow> selectPage(@Param("tenant") String tenant,
+                            @Param("appType") String appType,
+                            @Param("enabled") Boolean enabled,
+                            @Param("like") String like,
+                            @Param("limit") int limit,
+                            @Param("offset") long offset);
+
+    /** 与 {@link #selectPage} 同一套条件。 */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM iam_app a
+            WHERE a.tenant_id = #{tenant}
+            <if test="appType != null"> AND a.app_type = #{appType} </if>
+            <if test="enabled != null"> AND a.enabled = #{enabled} </if>
+            <if test="like != null">
+                AND (a.name LIKE #{like} ESCAPE '!'
+                     OR a.app_code LIKE #{like} ESCAPE '!'
+                     OR a.description LIKE #{like} ESCAPE '!'
+                     OR a.owner LIKE #{like} ESCAPE '!'
+                     OR a.client_id LIKE #{like} ESCAPE '!')
+            </if>
+            </script>
+            """)
+    long countPage(@Param("tenant") String tenant,
+                   @Param("appType") String appType,
+                   @Param("enabled") Boolean enabled,
+                   @Param("like") String like);
+
+    /**
+     * 顶部统计（只算 {@code iam_app} 里的应用）。
+     *
+     * <p>内置客户端不计入：它们由配置创建，没有"停用"这个动作，
+     * 混进"启用 / 停用"两个数字里会让合计对不上。
+     */
+    @Select("""
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(a.enabled = 1), 0) AS enabled,
+                   COALESCE(SUM(a.enabled = 0), 0) AS disabled,
+                   (SELECT COUNT(DISTINCT a2.owner) FROM iam_app a2
+                     WHERE a2.tenant_id = #{tenant}
+                       AND a2.owner IS NOT NULL AND a2.owner <> '') AS owners
+            FROM iam_app a
+            WHERE a.tenant_id = #{tenant}
+            """)
+    AppStatsRow selectStats(@Param("tenant") String tenant);
+
+    /** 应用列表顶部的四个数字。 */
+    record AppStatsRow(long total, long enabled, long disabled, long owners) {
+    }
+
     @Select("""
             SELECT COUNT(*) FROM iam_app
             WHERE tenant_id = #{tenant} AND app_code = #{appCode}
             """)
     long countByCode(@Param("tenant") String tenant, @Param("appCode") String appCode);
+
+    /**
+     * 已经登记在 {@code iam_app} 里的 client_id。
+     *
+     * <p>内置客户端列表要跳过它们，否则同一个客户端会以「托管应用」和
+     * 「内置客户端」两种身份各出现一次。分页之后不能从当前页推断——
+     * 被占用的客户端可能在别的页上——所以单独查一列。
+     */
+    @Select("""
+            SELECT client_id FROM iam_app
+            WHERE tenant_id = #{tenant}
+              AND client_id IS NOT NULL AND client_id <> ''
+            """)
+    List<String> selectClaimedClientIds(@Param("tenant") String tenant);
 
     @Insert("""
             INSERT INTO iam_app (tenant_id, app_code, name, description, app_type,

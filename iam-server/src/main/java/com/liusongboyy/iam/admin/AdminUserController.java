@@ -1,5 +1,6 @@
 package com.liusongboyy.iam.admin;
 
+import com.liusongboyy.iam.common.PagedResult;
 import com.liusongboyy.iam.common.Result;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +43,7 @@ public class AdminUserController {
      */
     @GetMapping
     @PreAuthorize("@perm.has('iam.users')")
-    public Result<AdminUserService.UserPage> list(
+    public Result<PagedResult<AdminUserService.UserView>> list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String keyword,

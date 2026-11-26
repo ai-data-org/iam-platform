@@ -162,7 +162,8 @@ class AdminUserServiceTest {
         when(users.countPage("t_default", null, null, null)).thenReturn(250L);
         when(users.selectPage("t_default", null, null, null, 200, 200L)).thenReturn(List.of());
 
-        AdminUserService.UserPage page = service.list(9, 5000, null, null, null);
+        com.liusongboyy.iam.common.PagedResult<AdminUserService.UserView> page =
+                service.list(9, 5000, null, null, null);
 
         assertThat(page.total()).isEqualTo(250L);
         assertThat(page.size()).isEqualTo(200);
@@ -175,7 +176,8 @@ class AdminUserServiceTest {
     void listEmptySkipsPageQuery() {
         when(users.countPage(anyString(), any(), any(), any())).thenReturn(0L);
 
-        AdminUserService.UserPage page = service.list(3, 20, "查无此人", null, null);
+        com.liusongboyy.iam.common.PagedResult<AdminUserService.UserView> page =
+                service.list(3, 20, "查无此人", null, null);
 
         assertThat(page.items()).isEmpty();
         assertThat(page.total()).isZero();

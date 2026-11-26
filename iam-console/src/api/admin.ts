@@ -73,15 +73,23 @@ export interface RoleForm {
   enabled: boolean
 }
 
-// ── 用户 ──
+// ── 分页 ──
 
-/** 一页用户。`page` 是服务端纠正过的实际页码（越界会回到最后一页）。 */
-export interface UserPage {
-  items: UserView[]
+/**
+ * 一页数据。用户 / 角色 / 应用三个列表共用同一个形状。
+ *
+ * `page` 是服务端纠正过的实际页码（越界会回到最后一页），`size` 是服务端
+ * 实际使用的页大小（超上限时已夹住）。分页器要跟着这两个值走，而不是
+ * 跟着本地请求的值——否则越界时界面会显示一个不存在的页码。
+ */
+export interface Page<T> {
+  items: T[]
   total: number
   page: number
   size: number
 }
+
+// ── 用户 ──
 
 export interface UserStats {
   total: number
@@ -100,7 +108,7 @@ export interface UserQuery {
   orgId?: number | null
 }
 
-export async function listUsers(query: UserQuery = {}): Promise<UserPage> {
+export async function listUsers(query: UserQuery = {}): Promise<Page<UserView>> {
   const params = new URLSearchParams()
   if (query.page) params.set('page', String(query.page))
   if (query.size) params.set('size', String(query.size))
@@ -108,7 +116,7 @@ export async function listUsers(query: UserQuery = {}): Promise<UserPage> {
   if (query.status) params.set('status', query.status)
   if (query.orgId !== null && query.orgId !== undefined) params.set('orgId', String(query.orgId))
   const qs = params.toString()
-  return (await get<Envelope<UserPage>>(`/iam/admin/users${qs ? `?${qs}` : ''}`)).data
+  return (await get<Envelope<Page<UserView>>>(`/iam/admin/users${qs ? `?${qs}` : ''}`)).data
 }
 
 /** 顶部统计。全量口径，不随筛选变化。 */
@@ -160,8 +168,46 @@ export async function updateOrg(
 
 // ── 角色 ──
 
-export async function listRoles(): Promise<RoleView[]> {
-  return (await get<Envelope<RoleView[]>>('/iam/admin/roles')).data
+export interface RoleQuery {
+  page?: number
+  size?: number
+  /** 同时搜角色码、名称与说明。 */
+  keyword?: string
+  category?: RoleView['category']
+}
+
+/** 分页的角色列表。搜索与分类筛选都在服务端做。 */
+export async function listRoles(query: RoleQuery = {}): Promise<Page<RoleView>> {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.size) params.set('size', String(query.size))
+  if (query.keyword) params.set('keyword', query.keyword)
+  if (query.category) params.set('category', query.category)
+  const qs = params.toString()
+  return (await get<Envelope<Page<RoleView>>>(`/iam/admin/roles${qs ? `?${qs}` : ''}`)).data
+}
+
+/** 顶部统计。全量口径，不随筛选变化。 */
+export interface RoleStats {
+  total: number
+  enabled: number
+  disabled: number
+  /** 配了功能权限的角色数。没配的角色只是挂在人身上的标签。 */
+  configured: number
+}
+
+export async function roleStats(): Promise<RoleStats> {
+  return (await get<Envelope<RoleStats>>('/iam/admin/roles/stats')).data
+}
+
+/**
+ * 全量角色清单 —— **只给点选器用**。
+ *
+ * 用户页的「角色」列与分配弹窗必须看到全部角色：分页列表漏掉一个，
+ * 表现是"这个角色授不出去"，而且没有任何报错。
+ */
+export async function listRoleOptions(): Promise<RoleView[]> {
+  return (await get<Envelope<RoleView[]>>('/iam/admin/roles/options')).data
 }
 
 export async function createRole(form: RoleForm): Promise<void> {

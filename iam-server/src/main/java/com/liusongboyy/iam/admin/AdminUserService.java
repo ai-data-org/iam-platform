@@ -1,5 +1,7 @@
 package com.liusongboyy.iam.admin;
 
+import com.liusongboyy.iam.common.PageQuery;
+import com.liusongboyy.iam.common.PagedResult;
 import com.liusongboyy.iam.config.IamProperties;
 import com.liusongboyy.iam.org.OrgMapper;
 import com.liusongboyy.iam.role.RoleMapper;
@@ -57,8 +59,13 @@ public class AdminUserService {
         this.perm = perm;
     }
 
-    /** 单页最多取多少。前端的分页器与这里对齐，别让一个 ?size=100000 把库拖死。 */
-    public static final int MAX_PAGE_SIZE = 200;
+    /**
+     * 单页最多取多少。前端的分页器与这里对齐，别让一个 ?size=100000 把库拖死。
+     *
+     * <p>保留这个别名是为了不破坏既有引用；规则本体在 {@link PageQuery}，
+     * 角色与应用列表共用同一份。
+     */
+    public static final int MAX_PAGE_SIZE = PageQuery.MAX_PAGE_SIZE;
 
     /**
      * 分页列表。
@@ -66,24 +73,25 @@ public class AdminUserService {
      * <p>页码越界时返回最后一页而不是空页——删到只剩 3 页时停在第 5 页，
      * 空表格比"跳回最后一页"更像故障。
      */
-    public UserPage list(int page, int size, String keyword, String status, Long orgId) {
-        int pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
-        int requestedPage = Math.max(1, page);
+    public PagedResult<UserView> list(int page, int size, String keyword, String status,
+                                      Long orgId) {
+        int pageSize = PageQuery.pageSize(size);
+        int requestedPage = PageQuery.requestedPage(page);
         String tenant = properties.getTenant();
         String statusFilter = normalizeStatusFilter(status);
-        String like = likePattern(keyword);
+        String like = PageQuery.likePattern(keyword);
         String orgPath = requireOrgPath(orgId);
 
         long total = users.countPage(tenant, statusFilter, orgPath, like);
         if (total == 0) {
-            return new UserPage(List.of(), 0, requestedPage, pageSize);
+            return PagedResult.empty(requestedPage, pageSize);
         }
-        int actualPage = (int) Math.min(requestedPage, (total + pageSize - 1) / pageSize);
+        int actualPage = PageQuery.actualPage(requestedPage, total, pageSize);
         List<UserView> items = users.selectPage(tenant, statusFilter, orgPath, like,
-                        pageSize, (long) (actualPage - 1) * pageSize).stream()
+                        pageSize, PageQuery.offset(actualPage, pageSize)).stream()
                 .map(UserView::of)
                 .toList();
-        return new UserPage(items, total, actualPage, pageSize);
+        return new PagedResult<>(items, total, actualPage, pageSize);
     }
 
     /** 顶部统计。全量口径，不随筛选变化（与改造前的界面一致）。 */
@@ -331,21 +339,6 @@ public class AdminUserService {
         return path.endsWith("/") ? path : path + "/";
     }
 
-    /**
-     * 关键字模式。
-     *
-     * <p>转义 {@code % _ !}：管理员搜 "100%" 时，它应该是字面量而不是通配。
-     * 用 {@code !} 作转义符，避免在 Java 字符串里和反斜杠打架。
-     */
-    private static String likePattern(String keyword) {
-        String kw = blankToNull(keyword);
-        if (kw == null) {
-            return null;
-        }
-        String escaped = kw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        return "%" + escaped + "%";
-    }
-
     private void requireUser(long id) {
         if (users.selectById(id) == null) {
             throw new IamAdminException("用户不存在：id=" + id);
@@ -378,10 +371,6 @@ public class AdminUserService {
             throw new IamAdminException("状态只能是 ACTIVE 或 DISABLED");
         }
         return s;
-    }
-
-    /** 一页用户。{@code page} 是服务端纠正过的实际页码。 */
-    public record UserPage(List<UserView> items, long total, int page, int size) {
     }
 
     /** 顶部三个数字。 */

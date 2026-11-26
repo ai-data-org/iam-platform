@@ -4,7 +4,7 @@ import {
   assignRoles,
   createUser,
   listOrgs,
-  listRoles,
+  listRoleOptions,
   listUsers,
   resetPassword,
   userStats,
@@ -107,7 +107,9 @@ async function load(): Promise<void> {
       listUsers(query),
       userStats(),
       bootstrapped ? Promise.resolve(orgs.value) : listOrgs(),
-      bootstrapped ? Promise.resolve(roles.value) : listRoles(),
+      // 点选器要**全部**角色：分页列表漏掉一个，表现是"这个角色授不出去"，
+      // 而且不会报错——管理员搜不到它只会以为角色不存在
+      bootstrapped ? Promise.resolve(roles.value) : listRoleOptions(),
     ])
     users.value = p.items
     total.value = p.total

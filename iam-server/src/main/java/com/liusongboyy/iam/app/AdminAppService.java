@@ -1,6 +1,8 @@
 package com.liusongboyy.iam.app;
 
 import com.liusongboyy.iam.admin.IamAdminException;
+import com.liusongboyy.iam.common.PageQuery;
+import com.liusongboyy.iam.common.PagedResult;
 import com.liusongboyy.iam.config.IamProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,10 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -89,27 +93,133 @@ public class AdminAppService {
      * <p>内置客户端标 {@code builtin=true}，前端据此禁用编辑/删除按钮。
      * 后端也会拒绝（见 {@link #update} 等），前端的禁用只是别让人白点一次。
      */
-    public List<AppView> list() {
+    /**
+     * 分页列表。
+     *
+     * <h2>为什么内置客户端让分页变复杂</h2>
+     *
+     * <p>内置客户端不在 {@code iam_app} 里（它们由 {@code seedClients} 创建），
+     * 所以 SQL 分页只能覆盖"托管应用"。这里做的是**合并空间分页**：
+     *
+     * <ol>
+     *   <li>托管应用按 SQL 过滤，得到 {@code managedTotal} 与当前页的行</li>
+     *   <li>内置客户端数量最多四个，直接读出来在内存里按同一套条件过滤</li>
+     *   <li>总数 = 两者之和；偏移越过 {@code managedTotal} 时，这一页完全由
+     *       内置客户端组成</li>
+     * </ol>
+     *
+     * <p>内置永远排在最后（与之前"内置是背景信息"的排序一致），所以这个
+     * 合并不会把托管应用挤出当前页。
+     */
+    public PagedResult<AppView> list(int page, int size, String keyword,
+                                     String appType, Boolean enabled) {
         String tenant = properties.getTenant();
-        List<AppRow> managed = apps.selectAll(tenant);
+        int pageSize = PageQuery.pageSize(size);
+        int requestedPage = PageQuery.requestedPage(page);
+        String typeFilter = normalizeTypeFilter(appType);
+        String like = PageQuery.likePattern(keyword);
 
-        // 已经登记在 iam_app 里的 client_id，内置列表要跳过它们
-        Set<String> claimed = new HashSet<>();
-        for (AppRow a : managed) {
-            // clientId 可为空（平台本体不走 OAuth 客户端）。空值不参与去重，
-            // 否则 null 会被当成"已占用"，把内置客户端全过滤掉
-            if (a.clientId() != null && !a.clientId().isBlank()) {
-                claimed.add(a.clientId());
-            }
+        long managedTotal = apps.countPage(tenant, typeFilter, enabled, like);
+
+        List<AppView> builtins = matchingBuiltins(tenant, keyword, typeFilter, enabled);
+        long total = managedTotal + builtins.size();
+        if (total == 0) {
+            return PagedResult.empty(requestedPage, pageSize);
         }
 
-        List<AppView> out = new ArrayList<>(managed.size() + 4);
+        int actualPage = PageQuery.actualPage(requestedPage, total, pageSize);
+        long offset = PageQuery.offset(actualPage, pageSize);
+
+        // 托管应用：只有偏移还落在托管区间里才去查。
+        // limit 要再按剩余量夹一次，否则偏移贴在边界时会把内置的位置也算进去
+        List<AppView> items = new ArrayList<>(pageSize);
+        long managedLimit = Math.max(0, Math.min(pageSize, managedTotal - offset));
+        if (managedLimit > 0) {
+            items.addAll(toViews(
+                    apps.selectPage(tenant, typeFilter, enabled, like,
+                            (int) managedLimit, Math.max(0, offset)),
+                    List.of()));
+        }
+        // 内置：偏移越过托管总数之后的部分从这里取
+        long builtinStart = Math.max(0, offset - managedTotal);
+        if (builtinStart < builtins.size()) {
+            long end = Math.min(builtins.size(), builtinStart + (pageSize - items.size()));
+            items.addAll(builtins.subList((int) builtinStart, (int) end));
+        }
+        return new PagedResult<>(items, total, actualPage, pageSize);
+    }
+
+    /**
+     * 全量应用（托管 + 内置），**不分页**。
+     *
+     * <p>只给编辑弹窗的「共用客户端」提示用：那必须看到全部应用，
+     * 共用方在别页时提示会凭空消失，而改 Scope 照样连带影响它。
+     *
+     * <p>别把它当成绕过分页的后门——应用规模是十级，但增长后要留意。
+     */
+    public List<AppView> options() {
+        String tenant = properties.getTenant();
+        return toViews(apps.selectAll(tenant),
+                builtinClients(new HashSet<>(apps.selectClaimedClientIds(tenant))));
+    }
+
+    /** 顶部统计。只算托管应用，与列表口径分开（内置没有"停用"这个动作）。 */
+    public AppStats stats() {
+        AppMapper.AppStatsRow row = apps.selectStats(properties.getTenant());
+        return new AppStats(row.total(), row.enabled(), row.disabled(), row.owners());
+    }
+
+    /**
+     * 与筛选条件匹配的内置客户端。
+     *
+     * <p>内置只有名字与 clientId 可以拿来筛：它们没有应用编码（显示为 {@code —}）、
+     * 没有负责人，也没有"停用"状态。按 {@code enabled=true} 筛时它们仍然出现——
+     * 它们是活着的客户端，藏起来比显示更危险。
+     */
+    private List<AppView> matchingBuiltins(String tenant, String keyword,
+                                           String typeFilter, Boolean enabled) {
+        List<AppView> all = builtinClients(new HashSet<>(apps.selectClaimedClientIds(tenant)));
+        String kw = keyword == null ? null : keyword.trim().toLowerCase(Locale.ROOT);
+        return all.stream()
+                .filter(a -> enabled == null || enabled)
+                .filter(a -> typeFilter == null || a.appType().name().equals(typeFilter))
+                .filter(a -> kw == null || kw.isEmpty()
+                        || a.name().toLowerCase(Locale.ROOT).contains(kw)
+                        || (a.clientId() != null
+                            && a.clientId().toLowerCase(Locale.ROOT).contains(kw))
+                        || (a.description() != null
+                            && a.description().toLowerCase(Locale.ROOT).contains(kw)))
+                // 稳定排序：内置按 id 是不对的（负 id，-1、-2…），按 clientId 排
+                .sorted(Comparator.comparing(AppView::clientId,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+    }
+
+    private List<AppView> toViews(List<AppRow> managed, List<AppView> builtins) {
+        String tenant = properties.getTenant();
+        List<AppView> out = new ArrayList<>(managed.size() + builtins.size());
         for (AppRow a : managed) {
             out.add(AppView.of(a, apps.countRolesByCodePrefix(tenant, a.appCode()),
                     lookupClient(a.clientId())));
         }
-        out.addAll(builtinClients(claimed));
+        out.addAll(builtins);
         return out;
+    }
+
+    /**
+     * 类型筛选：空 = 不筛；非法值报错。
+     *
+     * <p>静默忽略会让界面显示"全部类型"却少了应用——那看起来像应用被删了。
+     */
+    private static String normalizeTypeFilter(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return AppType.parse(raw).name();
+        } catch (IllegalArgumentException e) {
+            throw new IamAdminException(e.getMessage());
+        }
     }
 
     /**
@@ -552,5 +662,9 @@ public class AdminAppService {
 
     /** 新建结果：明文密钥只在这里出现一次。 */
     public record Created(String appCode, String clientId, String clientSecret) {
+    }
+
+    /** 顶部四个数字。 */
+    public record AppStats(long total, long enabled, long disabled, long owners) {
     }
 }

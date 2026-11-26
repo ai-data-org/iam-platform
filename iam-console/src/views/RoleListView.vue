@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { createRole, listRoles, updateRole, type RoleView } from '../api/admin'
+import { computed, onMounted, ref, watch } from 'vue'
+import {
+  createRole,
+  listRoles,
+  roleStats,
+  updateRole,
+  type RoleStats,
+  type RoleView,
+} from '../api/admin'
 import { errorMessage } from '../api/http'
 import RolePermissionModal from '../components/RolePermissionModal.vue'
 import { usePermissions } from '../composables/usePermissions'
@@ -13,13 +20,28 @@ import { P } from '../permissions'
  * **把数据权限角色误当管理台角色授予会提权**，所以分类在界面上要显式可见。
  *
  * 角色码创建后不可改：权限配置按它逐字符引用，改名等于静默失效。
+ *
+ * ## 分页与搜索为何在服务端
+ *
+ * 与用户页同一套做法：条件传给后端，拿回一页。角色规模通常只有几十，
+ * 但三个管理页的搜索框、统计条与分页器长得一样，管理员就不必每次
+ * 重新找"这页的搜索在哪"。
  */
 const { can } = usePermissions()
 
 const roles = ref<RoleView[]>([])
+/** 服务端过滤后的总数，不是本页条数。 */
+const total = ref(0)
+const page = ref(1)
+const size = ref(20)
+const stats = ref<RoleStats>({ total: 0, enabled: 0, disabled: 0, configured: 0 })
+
 const loading = ref(false)
 const listError = ref('')
 const notice = ref('')
+
+const keyword = ref('')
+const categoryFilter = ref<'ALL' | RoleView['category']>('ALL')
 
 const showCreate = ref(false)
 const createForm = ref({ code: '', name: '', category: 'DATA' as RoleView['category'], description: '', enabled: true })
@@ -40,16 +62,65 @@ const CATEGORY_LABEL: Record<RoleView['category'], string> = {
   FUNCTION: '功能',
 }
 
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / size.value)))
+const filterActive = computed(() => keyword.value.trim() !== '' || categoryFilter.value !== 'ALL')
+
+let keywordTimer: ReturnType<typeof setTimeout> | null = null
+
+function resetFilters(): void {
+  keyword.value = ''
+  categoryFilter.value = 'ALL'
+}
+
 async function load(): Promise<void> {
   loading.value = true
   listError.value = ''
   try {
-    roles.value = await listRoles()
+    const q = { page: page.value, size: size.value }
+    const kw = keyword.value.trim()
+    const [p, s] = await Promise.all([
+      listRoles({
+        ...q,
+        ...(kw ? { keyword: kw } : {}),
+        ...(categoryFilter.value !== 'ALL' ? { category: categoryFilter.value } : {}),
+      }),
+      roleStats(),
+    ])
+    roles.value = p.items
+    total.value = p.total
+    // 页码越界时服务端会回到最后一页，这里跟着它走
+    page.value = p.page
+    stats.value = s
   } catch (e: unknown) {
     listError.value = errorMessage(e)
   } finally {
     loading.value = false
   }
+}
+
+/** 条件变了就回第一页——停在第 7 页看一个只剩 2 页的结果集没有意义。 */
+function applyFilters(): void {
+  page.value = 1
+  void load()
+}
+
+watch(categoryFilter, applyFilters)
+watch(keyword, () => {
+  if (keywordTimer) clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(applyFilters, 300)
+})
+
+function goPage(next: number): void {
+  const target = Math.min(Math.max(1, next), pageCount.value)
+  if (target === page.value) return
+  page.value = target
+  void load()
+}
+
+function changeSize(event: Event): void {
+  size.value = Number((event.target as HTMLSelectElement).value)
+  page.value = 1
+  void load()
 }
 
 onMounted(load)
@@ -128,79 +199,135 @@ async function onPermissionsSaved(count: number): Promise<void> {
       </button>
     </header>
 
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-label">角色总数</span>
+        <b class="stat-value">{{ stats.total }}</b>
+        <span class="stat-meta">按分类归拢权限</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">启用中</span>
+        <b class="stat-value">{{ stats.enabled }}</b>
+        <span class="stat-meta ok">参与鉴权</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">已停用</span>
+        <b class="stat-value">{{ stats.disabled }}</b>
+        <span class="stat-meta muted">不参与鉴权</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">已配功能权限</span>
+        <b class="stat-value">{{ stats.configured }}</b>
+        <span class="stat-meta muted">其余只是挂在人身上的标签</span>
+      </div>
+    </div>
+
     <p v-if="listError" class="note note-danger" role="alert">{{ listError }}</p>
     <p v-if="notice" class="note">{{ notice }}</p>
 
-    <div v-if="loading" class="note">加载中…</div>
-    <div v-else-if="roles.length === 0" class="note">还没有角色。</div>
+    <section class="table-card">
+      <div class="toolbar">
+        <label class="search">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input v-model="keyword" type="search" placeholder="搜索角色码、名称或说明" />
+        </label>
+        <select v-model="categoryFilter" class="select">
+          <option value="ALL">全部分类</option>
+          <option value="ADMIN">管理台</option>
+          <option value="DATA">数据权限</option>
+          <option value="FUNCTION">功能</option>
+        </select>
+        <button class="reset" type="button" @click="resetFilters">重置</button>
+        <span class="count">{{ total }} 个角色</span>
+      </div>
 
-    <div v-else class="table-card">
-      <table class="data">
-        <thead>
-          <tr>
-            <th scope="col">角色</th>
-            <th scope="col">分类</th>
-            <th scope="col">说明</th>
-            <th scope="col">功能权限</th>
-            <th scope="col">状态</th>
-            <th scope="col">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in roles" :key="r.id">
-            <td data-label="角色">
-              <div class="role-cell">
-                <b>{{ r.name }}</b>
-                <small class="mono">{{ r.code }}</small>
-              </div>
-            </td>
-            <td data-label="分类">
-              <span
-                class="tag"
-                :class="{
-                  'cat-admin': r.category === 'ADMIN',
-                  'cat-data': r.category === 'DATA',
-                }"
-              >
-                {{ CATEGORY_LABEL[r.category] }}
-              </span>
-            </td>
-            <td data-label="说明" class="cell-text">{{ r.description ?? '—' }}</td>
-            <td data-label="功能权限">
-              <span v-if="r.code === 'super_admin'" class="tag tag-admin">内置超管 · 全部</span>
-              <span v-else-if="r.permissionCount > 0" class="perm mono">{{ r.permissionCount }} 项</span>
-              <span v-else class="tag tag-off">未配置</span>
-            </td>
-            <td data-label="状态">
-              <span class="state" :class="r.enabled ? 'state-on' : 'state-off'">
-                {{ r.enabled ? '启用' : '停用' }}
-              </span>
-            </td>
-            <td data-label="操作">
-              <div class="acts">
-                <button
-                  v-if="can(P.IAM_ROLES_PERMISSIONS)"
-                  class="act"
-                  type="button"
-                  @click="openPermissions(r)"
+      <div v-if="loading" class="note">加载中…</div>
+      <div v-else-if="roles.length === 0" class="note">
+        {{ filterActive ? '没有匹配的角色。换个关键词或重置筛选。' : '还没有角色。' }}
+      </div>
+
+      <div v-else class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th scope="col">角色</th>
+              <th scope="col">分类</th>
+              <th scope="col">说明</th>
+              <th scope="col">功能权限</th>
+              <th scope="col">状态</th>
+              <th scope="col">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in roles" :key="r.id">
+              <td data-label="角色">
+                <div class="role-cell">
+                  <b>{{ r.name }}</b>
+                  <small class="mono">{{ r.code }}</small>
+                </div>
+              </td>
+              <td data-label="分类">
+                <span
+                  class="tag"
+                  :class="{
+                    'cat-admin': r.category === 'ADMIN',
+                    'cat-data': r.category === 'DATA',
+                  }"
                 >
-                  权限
-                </button>
-                <button
-                  v-if="can(P.IAM_ROLES_WRITE)"
-                  class="act"
-                  type="button"
-                  @click="openEdit(r)"
-                >
-                  编辑
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <footer class="table-foot">共 {{ roles.length }} 个角色 · 停用后不参与鉴权</footer>
-    </div>
+                  {{ CATEGORY_LABEL[r.category] }}
+                </span>
+              </td>
+              <td data-label="说明" class="cell-text">{{ r.description ?? '—' }}</td>
+              <td data-label="功能权限">
+                <span v-if="r.code === 'super_admin'" class="tag tag-admin">内置超管 · 全部</span>
+                <span v-else-if="r.permissionCount > 0" class="perm mono">{{ r.permissionCount }} 项</span>
+                <span v-else class="tag tag-off">未配置</span>
+              </td>
+              <td data-label="状态">
+                <span class="state" :class="r.enabled ? 'state-on' : 'state-off'">
+                  {{ r.enabled ? '启用' : '停用' }}
+                </span>
+              </td>
+              <td data-label="操作">
+                <div class="acts">
+                  <button
+                    v-if="can(P.IAM_ROLES_PERMISSIONS)"
+                    class="act"
+                    type="button"
+                    @click="openPermissions(r)"
+                  >
+                    权限
+                  </button>
+                  <button
+                    v-if="can(P.IAM_ROLES_WRITE)"
+                    class="act"
+                    type="button"
+                    @click="openEdit(r)"
+                  >
+                    编辑
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer v-if="!loading && total > 0" class="table-foot">
+        <span>共 {{ total }} 个角色 · 停用后不参与鉴权</span>
+        <div class="pager">
+          <select class="select" :value="size" @change="changeSize">
+            <option :value="20">20 条/页</option>
+            <option :value="50">50 条/页</option>
+            <option :value="100">100 条/页</option>
+          </select>
+          <button class="act" type="button" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
+          <span class="pager-pos">{{ page }} / {{ pageCount }}</span>
+          <button class="act" type="button" :disabled="page >= pageCount" @click="goPage(page + 1)">下一页</button>
+        </div>
+      </footer>
+    </section>
+
 
     <div v-if="showCreate" class="modal-mask" @click.self="showCreate = false">
       <div class="modal" role="dialog" aria-modal="true">
@@ -286,6 +413,73 @@ async function onPermissionsSaved(count: number): Promise<void> {
 </template>
 
 <style scoped>
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.stat-label {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.stat-meta {
+  font-size: 10px;
+  color: var(--ink-faint);
+}
+
+.stat-meta.ok {
+  color: var(--ok);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+}
+
+.search input:focus {
+  outline: none;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pager .select {
+  width: auto;
+}
+
+.pager-pos {
+  font-variant-numeric: tabular-nums;
+}
+
+.pager .act:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .role-cell {
   display: flex;
   flex-direction: column;
