@@ -360,12 +360,16 @@ const capabilities = [
   text-transform: uppercase;
 }
 
+/* 登录页的营销大标题。它**不是**页面标题——这一页没有管理面那套
+   页头，左边这句是宣传语，右边登录卡才是主体。所以它走 display 一档，
+   与 .page-title（管理页/我的账号/绑定页）刻意不同。
+   以前这里是手写的 clamp + 760 字重，是全站第五六种"标题字号"。 */
 .intro h1 {
   margin: 16px 0 0;
   font-family: var(--font-display);
-  font-size: clamp(1.85rem, 1.1rem + 2.2vw, 2.7rem);
+  font-size: var(--text-display);
   line-height: 1.22;
-  font-weight: 760;
+  font-weight: var(--heading-weight);
   letter-spacing: -0.025em;
 }
 
@@ -469,11 +473,13 @@ const capabilities = [
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 18px 44px -20px rgba(0, 0, 0, 0.18);
 }
 
+/* 登录卡的标题不属于「页面标题」——页面标题是左边那句营销大标题。
+   这里是页面内的一个卡片标题，与弹窗标题同档。 */
 .card h2 {
   margin: 0;
-  font-size: 20px;
-  font-weight: 720;
-  letter-spacing: -0.01em;
+  font-size: var(--heading-modal);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
 }
 
 .card .sub {
@@ -600,6 +606,8 @@ const capabilities = [
     max-width: none;
   }
 
+  /* 手机上 display 档的 clamp 下限仍然偏大，单收一档。
+     这是**唯一**该在窄屏单独调的大标题——页面标题走 .page-title 的规则。 */
   .intro h1 {
     font-size: 1.6rem;
   }

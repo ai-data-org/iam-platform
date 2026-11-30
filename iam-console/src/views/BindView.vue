@@ -174,9 +174,10 @@ function channelLabel(channel: string | undefined): string {
   color: var(--ok-ink);
 }
 
+/* 字号来自 global 的 .page-title。这里只补这一页独有的居中排布，
+   不要在页面里再写一遍字号——那是之前各页标题大小不一的来源。 */
 .page-title {
-  font-size: var(--text-xl);
-  font-weight: 700;
+  margin: 0 0 var(--space-2);
 }
 
 .sub {

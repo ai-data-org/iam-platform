@@ -98,7 +98,7 @@ function goAsk(): void {
   <section class="account">
     <header class="head">
       <div>
-        <h1>我的账号</h1>
+        <h1 class="page-title">我的账号</h1>
         <p class="sub">这里管理你自己的渠道绑定。账号与权限由管理员维护，不在此页修改。</p>
       </div>
       <button class="btn btn-quiet btn-sm" type="button" @click="goAsk">去问数</button>
@@ -111,7 +111,7 @@ function goAsk(): void {
     <template v-else-if="status">
       <article class="card">
         <div class="card-head">
-          <h2>账号</h2>
+          <h2 class="card-title">账号</h2>
         </div>
         <dl class="meta">
           <div>
@@ -130,7 +130,7 @@ function goAsk(): void {
 
       <article class="card">
         <div class="card-head">
-          <h2>渠道绑定</h2>
+          <h2 class="card-title">渠道绑定</h2>
           <span v-if="bound" class="tag tag-on">已绑定</span>
           <span v-else class="tag">未绑定</span>
         </div>
@@ -202,10 +202,10 @@ function goAsk(): void {
   margin-bottom: var(--space-5);
 }
 
-.head h1 {
-  font-size: var(--text-xl);
-  font-weight: 700;
-  margin: 0 0 6px;
+/* 标题样式来自 global 的 .page-title（页面标题）与 .card-title（卡片标题），
+   这里只管页头自己的布局。 */
+.head .page-title {
+  margin-bottom: 6px;
 }
 
 .sub {
@@ -229,12 +229,6 @@ function goAsk(): void {
   align-items: center;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
-}
-
-.card-head h2 {
-  font-size: var(--text-base);
-  font-weight: 650;
-  margin: 0;
 }
 
 .tag {

@@ -399,7 +399,7 @@ async function toggleEnabled(org: OrgView): Promise<void> {
     <!-- 孤儿：父节点不存在。不单列的话它们在树里彻底消失 -->
     <section v-if="!filterActive && orphans.length > 0" class="table-card orphans">
       <div class="orphan-head">
-        <h2 class="orphan-title">父组织不存在的节点</h2>
+        <h2 class="card-title">父组织不存在的节点</h2>
         <p class="field-note">
           这些行的 <code>parent_id</code> 指向一个不存在的组织，因此在树上挂不到任何一层。
           需要人工修正数据。
@@ -628,11 +628,9 @@ async function toggleEnabled(org: OrgView): Promise<void> {
   border-bottom: 1px solid var(--line);
 }
 
-.orphan-title {
+/* 这一块是页面内的从属面板，标题走 global 的 .card-title */
+.orphan-head .card-title {
   margin: 0 0 4px;
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--ink);
 }
 
 .check {

@@ -219,10 +219,13 @@ async function save(): Promise<void> {
   border-top: 1px solid var(--line-strong);
 }
 
+/* 应用是这棵树的最上层分组，属于「卡片标题」那一档。
+   走 --heading-card 而不是 --text-base：与正文同号会让分组边界消失。 */
 .app-title {
   margin: 0 0 var(--space-3);
-  font-size: var(--text-base);
-  font-weight: 720;
+  font-size: var(--heading-card);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
   color: var(--ink);
 }
 

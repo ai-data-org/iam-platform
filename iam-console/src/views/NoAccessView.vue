@@ -86,9 +86,14 @@ import { session } from '../composables/useSession'
   font-weight: 800;
 }
 
+/* 标题字号来自 global 的 .page-title；这一页只调它与下方说明的间距 */
+.page-title {
+  margin-bottom: var(--space-2);
+}
+
 .sub {
   color: var(--ink-soft);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.75;
 }
 

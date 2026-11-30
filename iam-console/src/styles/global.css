@@ -35,11 +35,17 @@ body {
   color: var(--accent-deep);
 }
 
-h1, h2, h3 {
+/*
+ * 标题的默认值。
+ *
+ * 只给"清空浏览器默认"所需的最小集：字重与字距由下面的三级标题令牌统一，
+ * 不在这里写死——否则 .page-title 之类要再覆盖一遍，两处容易走岔。
+ */
+h1, h2, h3, h4 {
   margin: 0;
-  font-weight: 700;
-  line-height: 1.28;
-  letter-spacing: -0.01em;
+  font-weight: var(--heading-weight);
+  line-height: var(--heading-leading);
+  letter-spacing: var(--heading-tracking);
 }
 
 p {
@@ -276,11 +282,18 @@ input, textarea, select {
   margin-bottom: var(--space-5);
 }
 
+/*
+ * 页面主标题。**每个页面只有一个**，用 h1 + 这个类。
+ *
+ * 尺寸走 --heading-page：登录后的所有页面（管理页、我的账号、绑定页、
+ * 无权限页）都在这一档。以前「我的账号」与绑定页各写了一份 24px/700，
+ * 管理页是 27.2px/750——同是页面标题，扫过去就能看出不是一个系统。
+ */
 .page-title {
   font-family: var(--font-display);
-  font-size: clamp(1.45rem, 1.2rem + 0.6vw, 1.7rem);
-  font-weight: 750;
-  letter-spacing: -0.02em;
+  font-size: var(--heading-page);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
 }
 
 /*
@@ -302,8 +315,10 @@ input, textarea, select {
     justify-content: center;
   }
 
+  /* 手机：--heading-page 的 clamp 下限在 390px 上已经收到 1.45rem，
+     再调一次会让它与窄屏的正文比例失衡。这里只收一点点 */
   .page-title {
-    font-size: 1.35rem;
+    font-size: 1.375rem;
   }
 }
 
@@ -340,10 +355,16 @@ input, textarea, select {
   margin-bottom: var(--space-3);
 }
 
+/*
+ * 卡片标题。页面内的分块（账号 / 渠道绑定 / 权限分组）用它。
+ *
+ * 用 --heading-card 而不是 --text-base：后者是正文字号，标题与正文同号
+ * 就只能靠字重区分，扫读时几乎没有层级。
+ */
 .card-title {
   margin: 0;
-  font-size: var(--text-base);
-  font-weight: 650;
+  font-size: var(--heading-card);
+  font-weight: var(--heading-weight);
 }
 
 .card-actions {
@@ -1064,8 +1085,8 @@ input, textarea, select {
 .modal-title {
   margin-bottom: var(--space-4);
   font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 700;
+  font-size: var(--heading-modal);
+  font-weight: var(--heading-weight);
   letter-spacing: -0.01em;
 }
 
