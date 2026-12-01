@@ -127,6 +127,9 @@ public class AuthController {
         out.put("orgId", user.orgId());
         out.put("orgCode", user.orgCode());
         out.put("roles", user.roleCodes());
+        // 角色码 → 显示名。前端不再写死映射表：接入应用的业务角色改了名，
+        // 前端不该跟着改一次
+        out.put("roleNames", user.roleNames());
         // 功能权限。IAM 自己的前端靠它决定导航与按钮是否出现
         out.put("permissions", user.permissionCodes());
         return out;

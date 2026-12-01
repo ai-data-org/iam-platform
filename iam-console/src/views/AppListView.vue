@@ -8,6 +8,7 @@ import {
   deleteApp,
   listAllApps,
   listApps,
+  listBuiltinClients,
   resetAppSecret,
   setAppEnabled,
   updateApp,
@@ -33,7 +34,7 @@ import { P } from '../permissions'
 const { can } = usePermissions()
 
 const apps = ref<AppView[]>([])
-/** 服务端过滤后的总数（含内置客户端），不是本页条数。 */
+/** 服务端过滤后的总数（只含已接入的应用），不是本页条数。 */
 const total = ref(0)
 const page = ref(1)
 const size = ref(20)
@@ -55,15 +56,37 @@ const statusFilter = ref<'ALL' | 'ENABLED' | 'DISABLED'>('ALL')
  */
 const allApps = ref<AppView[]>([])
 
+/**
+ * 内置客户端：平台自带的接入形态（BFF / 只读目录服务 / IM 渠道 / A2A agent）。
+ *
+ * **它们不是「接入的应用」**，所以不放在上面那张分页表里。混排的代价实测过：
+ * 管理员看到「问数资源服务器」会问"这个是不是该删掉"——而它其实是平台的
+ * 只读目录客户端，删了会让接入方读不到角色。
+ */
+const builtins = ref<AppView[]>([])
+
 const showCreate = ref(false)
 const createForm = ref({
   appCode: '',
   name: '',
   description: '',
+  /**
+   * 入口地址。**留空是常态**：服务间调用、渠道这类应用没有给用户点的页面。
+   *
+   * <p>以前这里没有这个字段，顶栏的「去问数」只能写死在代码里。
+   */
+  entryUrl: '',
   appType: 'WEB_APP' as AppType,
   clientId: '',
   redirectUri: '',
-  scopesText: 'ask.read,ask.feedback',
+  /*
+   * **不预填任何业务 scope。**
+   *
+   * 以前预填的是 `ask.read,ask.feedback`——问数的 scope。后果很实在：
+   * 管理员建一个新应用，不改这个框，新应用就拿到了问数的权限。
+   * IAM 是独立平台，它不知道接入方的业务 scope；留空让接入方自己填。
+   */
+  scopesText: '',
   owner: '',
 })
 const createError = ref('')
@@ -72,6 +95,7 @@ const editing = ref<AppView | null>(null)
 const editForm = ref({
   name: '',
   description: '',
+  entryUrl: '',
   enabled: true,
   owner: '',
   appType: 'WEB_APP' as AppType,
@@ -90,8 +114,8 @@ const editNeedsRedirect = computed(() =>
  *
  * 一个客户端可以服务多个应用（问数与 IAM 管理台共用 chatdata-web-bff）。
  * 类型、回调地址、Scope 都存在**客户端**上，所以改一个应用的配置会连带
- * 影响另一个——而界面上完全看不出来。不提示的话，管理员改完 ask 的 Scope，
- * 过一会儿发现 iam 登录不上，会去查 IAM 的代码。
+ * 影响另一个——而界面上完全看不出来。不提示的话，管理员改完某个应用的
+ * Scope，过一会儿发现另一个应用登录不上，会去查那个应用的代码。
  */
 const sharedWith = computed(() => {
   const cur = editing.value
@@ -133,7 +157,7 @@ async function load(): Promise<void> {
   listError.value = ''
   try {
     const kw = keyword.value.trim()
-    const [p, s, all] = await Promise.all([
+    const [p, s, all, b] = await Promise.all([
       listApps({
         page: page.value,
         size: size.value,
@@ -144,6 +168,7 @@ async function load(): Promise<void> {
       }),
       appStats(),
       listAllApps(),
+      listBuiltinClients(),
     ])
     apps.value = p.items
     total.value = p.total
@@ -151,6 +176,7 @@ async function load(): Promise<void> {
     page.value = p.page
     stats.value = s
     allApps.value = all
+    builtins.value = b
   } catch (e: unknown) {
     listError.value = errorMessage(e)
   } finally {
@@ -191,10 +217,11 @@ function openCreate(): void {
     appCode: '',
     name: '',
     description: '',
+    entryUrl: '',
     appType: 'WEB_APP',
     clientId: '',
     redirectUri: '',
-    scopesText: 'ask.read,ask.feedback',
+    scopesText: '',
     owner: '',
   }
   createError.value = ''
@@ -213,6 +240,7 @@ async function submitCreate(): Promise<void> {
       appCode: createForm.value.appCode,
       name: createForm.value.name,
       description: createForm.value.description,
+      entryUrl: createForm.value.entryUrl.trim(),
       appType: createForm.value.appType,
       clientId: createForm.value.clientId,
       redirectUri: createForm.value.redirectUri,
@@ -235,6 +263,7 @@ function openEdit(app: AppView): void {
   editForm.value = {
     name: app.name,
     description: app.description ?? '',
+    entryUrl: app.entryUrl ?? '',
     enabled: app.enabled,
     owner: app.owner ?? '',
     appType: app.appType,
@@ -253,6 +282,7 @@ async function submitEdit(): Promise<void> {
       name: editForm.value.name,
       description: editForm.value.description,
       enabled: editForm.value.enabled,
+      entryUrl: editForm.value.entryUrl.trim(),
       owner: editForm.value.owner,
       appType: editForm.value.appType,
       redirectUri: editForm.value.redirectUri,
@@ -376,8 +406,8 @@ function closeReveal(): void {
       </div>
       <div class="stat">
         <span class="stat-label">内置客户端</span>
-        <b class="stat-value">{{ allApps.filter((a) => a.builtin).length }}</b>
-        <span class="stat-meta muted">由配置创建，不可编辑</span>
+        <b class="stat-value">{{ builtins.length }}</b>
+        <span class="stat-meta muted">平台自带，见下方</span>
       </div>
     </div>
 
@@ -427,6 +457,23 @@ function closeReveal(): void {
                   <b>{{ a.name }}</b>
                   <small class="mono">{{ a.appCode }}</small>
                   <small v-if="a.description" class="app-desc">{{ a.description }}</small>
+                  <!--
+                    入口地址：用户从这里进入应用，它决定顶栏「进入应用」里出现什么。
+                    管理员改完能在这里立刻确认，不必去顶栏试。
+                  -->
+                  <a
+                    v-if="a.entryUrl"
+                    class="app-entry mono"
+                    :href="a.entryUrl"
+                    target="_blank"
+                    rel="noopener"
+                  >{{ a.entryUrl }} ↗</a>
+                  <!-- 平台本体（iam）不列「无入口」：用户已经在里面了，
+                       它本来就不该作为"可进入的应用"出现 -->
+                  <small
+                    v-else-if="!a.builtin && a.appCode !== 'iam'"
+                    class="app-no-entry"
+                  >无入口</small>
                 </div>
               </td>
               <td data-label="类型">
@@ -493,7 +540,7 @@ function closeReveal(): void {
       </div>
 
       <footer v-if="!loading && total > 0" class="table-foot">
-        <span>共 {{ total }} 个应用（含内置客户端）· 停用会立即阻断令牌交换</span>
+        <span>共 {{ total }} 个应用 · 停用会立即阻断令牌交换</span>
         <div class="pager">
           <select class="select" :value="size" @change="changeSize">
             <option :value="20">20 条/页</option>
@@ -505,6 +552,47 @@ function closeReveal(): void {
           <button class="act" type="button" :disabled="page >= pageCount" @click="goPage(page + 1)">下一页</button>
         </div>
       </footer>
+    </section>
+
+    <!--
+      内置客户端：平台自带的接入形态，不是接入的应用。
+
+      单列一块而不是混在上面那张表里。混排时管理员看到「问数资源服务器」
+      会问"这个是不是该删掉"——它其实是平台的只读目录客户端，
+      删了接入方就读不到角色。分开之后，"哪些是我接入的应用"一眼可答。
+    -->
+    <section v-if="builtins.length > 0" class="builtin-card">
+      <header class="builtin-head">
+        <div>
+          <h2 class="card-title">内置客户端</h2>
+          <p class="builtin-sub">
+            平台自带的四种接入形态，由环境变量里的密钥决定存在与否
+            （没配就不出现，不影响平台启动）。
+            <strong>它们不是接入的应用，也不在管理台里删除</strong>——
+            要停用请去掉对应的环境变量。
+          </p>
+        </div>
+      </header>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th scope="col">客户端</th>
+              <th scope="col">用途</th>
+              <th scope="col">类型</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="b in builtins" :key="b.id">
+              <td data-label="客户端" class="mono">{{ b.clientId }}</td>
+              <td data-label="用途" class="cell-text">{{ b.description ?? '—' }}</td>
+              <td data-label="类型">
+                <span class="cat">{{ appTypeMeta(b.appType).label }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- 密钥揭示：只出现一次 -->
@@ -561,6 +649,20 @@ function closeReveal(): void {
           </label>
 
           <label class="field">
+            <span class="field-label">入口地址</span>
+            <input
+              v-model="createForm.entryUrl"
+              class="input mono"
+              placeholder="/app/data-quality"
+            />
+            <small class="field-hint">
+              用户从这里进入应用。它决定 IAM 顶栏「进入应用」里出现什么——
+              填了才会出现。服务间调用、渠道这类没有页面的应用留空。
+              只接受站内路径（以 / 开头）。
+            </small>
+          </label>
+
+          <label class="field">
             <span class="field-label">类型 <em class="req">*</em></span>
             <select v-model="createForm.appType" class="input">
               <option v-for="t in APP_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
@@ -586,8 +688,12 @@ function closeReveal(): void {
 
           <label class="field">
             <span class="field-label">Scope</span>
-            <input v-model="createForm.scopesText" class="input mono" placeholder="ask.read,ask.feedback" />
-            <small class="field-hint">逗号分隔。留空用类型默认值。</small>
+            <input v-model="createForm.scopesText" class="input mono" placeholder="order.read,order.write" />
+            <small class="field-hint">
+              逗号分隔。<strong>留空则这个客户端申请不到任何 scope</strong>——IAM 不知道
+              你的业务有哪些 scope，不替你猜。需要读 IAM 目录的可填
+              <code class="mono">iam.principal</code>。
+            </small>
           </label>
 
           <label class="field">
@@ -641,6 +747,18 @@ function closeReveal(): void {
           </label>
 
           <label class="field">
+            <span class="field-label">入口地址</span>
+            <input
+              v-model="editForm.entryUrl"
+              class="input mono"
+              placeholder="/app/data-quality"
+            />
+            <small class="field-hint">
+              清空即从「进入应用」里移除。只接受站内路径（以 / 开头）。
+            </small>
+          </label>
+
+          <label class="field">
             <span class="field-label">类型</span>
             <select v-model="editForm.appType" class="input">
               <option v-for="t in APP_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
@@ -663,8 +781,8 @@ function closeReveal(): void {
 
           <label class="field">
             <span class="field-label">Scope</span>
-            <input v-model="editForm.scopesText" class="input mono" placeholder="ask.read,ask.feedback" />
-            <small class="field-hint">逗号分隔。留空用类型默认值。</small>
+            <input v-model="editForm.scopesText" class="input mono" placeholder="order.read,order.write" />
+            <small class="field-hint">逗号分隔。留空则这个客户端申请不到任何 scope。</small>
           </label>
 
           <label class="field">
@@ -722,6 +840,29 @@ function closeReveal(): void {
 </template>
 
 <style scoped>
+/* 内置客户端区块：与上面的应用表分开，视觉上是一块"参考信息" */
+.builtin-card {
+  margin-top: var(--space-4);
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.builtin-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-sunk);
+}
+
+.builtin-sub {
+  margin: 6px 0 0;
+  max-width: 68ch;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
 .stat {
   display: flex;
   flex-direction: column;
@@ -798,6 +939,25 @@ function closeReveal(): void {
 .app-desc {
   color: var(--ink-soft);
   font-size: 12px;
+}
+
+/* 入口地址：可点，但低调——它是一行元信息，不是主操作 */
+.app-entry {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink-faint);
+  text-decoration: none;
+}
+
+.app-entry:hover {
+  color: var(--accent-deep);
+  text-decoration: underline;
+}
+
+.app-no-entry {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink-faint);
 }
 
 .client-cell {

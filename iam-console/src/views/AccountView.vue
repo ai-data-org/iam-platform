@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { listMyApps, type AppEntry } from '../api/apps'
 import { bindStatus, unbindChannel, type BindStatus } from '../api/channel'
 import { errorMessage } from '../api/http'
 
@@ -46,7 +47,10 @@ const channelLabel = computed(() => {
 
 const bound = computed(() => !!status.value?.externalProvider)
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadApps()
+})
 
 async function load(): Promise<void> {
   loading.value = true
@@ -89,8 +93,20 @@ async function unbind(): Promise<void> {
   }
 }
 
-function goAsk(): void {
-  window.location.assign('/app/ask')
+/**
+ * 他能进入的应用。
+ *
+ * 以前这里是一个硬编码的「去问数」按钮。IAM 是独立平台，这一页不该知道
+ * 任何一个具体应用——入口来自每个应用注册时填的地址。
+ */
+const myApps = ref<AppEntry[]>([])
+
+async function loadApps(): Promise<void> {
+  try {
+    myApps.value = await listMyApps()
+  } catch {
+    myApps.value = []
+  }
 }
 </script>
 
@@ -101,7 +117,14 @@ function goAsk(): void {
         <h1 class="page-title">我的账号</h1>
         <p class="sub">这里管理你自己的渠道绑定。账号与权限由管理员维护，不在此页修改。</p>
       </div>
-      <button class="btn btn-quiet btn-sm" type="button" @click="goAsk">去问数</button>
+      <div v-if="myApps.length > 0" class="head-apps">
+        <a
+          v-for="app in myApps"
+          :key="app.appCode"
+          class="btn btn-quiet btn-sm"
+          :href="app.entryUrl"
+        >进入{{ app.name }}</a>
+      </div>
     </header>
 
     <p v-if="error" class="note note-danger" role="alert">{{ error }}</p>
@@ -149,12 +172,12 @@ function goAsk(): void {
           </dl>
 
           <p class="hint">
-            绑定后，你在{{ channelLabel }}里提的问题会以**这个账号**的身份执行，
-            能看的数据与问数页面完全相同。
+            绑定后，你在{{ channelLabel }}里的操作会以<strong>这个账号</strong>的身份执行，
+            能看的数据与登录本平台后完全相同。
           </p>
 
           <p v-if="done" class="note note-ok" role="status">
-            已解除绑定。现在{{ channelLabel }}里发消息不会直接提问了。
+            已解除绑定。现在{{ channelLabel }}里发消息不会再以你的身份执行。
           </p>
 
           <div class="acts">
@@ -164,7 +187,7 @@ function goAsk(): void {
           </div>
           <p class="fine">
             解除后如需重新绑定：在{{ channelLabel }}里发一条消息，点机器人给的链接，
-            登录后确认即可。历史问答不受影响。
+            登录后确认即可。
           </p>
         </template>
 
@@ -173,8 +196,8 @@ function goAsk(): void {
             还没有绑定{{ channelLabel ? `（上次绑的是${channelLabel}）` : '' }}任何渠道。
           </p>
           <p class="hint">
-            要绑定：在飞书里给问数机器人发一条消息，它会回你一个链接，点开登录后确认即可。
-            绑定之后就能在飞书里直接提问，不必打开浏览器。
+            要绑定：在渠道里给机器人发一条消息，它会回你一个链接，点开登录后确认即可。
+            绑定之后就能在渠道里直接以你的身份使用，不必打开浏览器。
           </p>
           <p v-if="done" class="note note-ok" role="status">已解除绑定。</p>
         </template>
@@ -200,6 +223,20 @@ function goAsk(): void {
   justify-content: space-between;
   gap: var(--space-4);
   margin-bottom: var(--space-5);
+  flex-wrap: wrap;
+}
+
+/*
+ * 「进入应用」：一个或多个。横排、窄屏换行，不挤成竖条。
+ *
+ * 以前这里是一个写死的「去问数」按钮。入口清单现在来自已注册应用，
+ * 数量不确定——所以要能容纳 1~N 个且不把标题挤变形。
+ */
+.head-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  flex: none;
 }
 
 /* 标题样式来自 global 的 .page-title（页面标题）与 .card-title（卡片标题），

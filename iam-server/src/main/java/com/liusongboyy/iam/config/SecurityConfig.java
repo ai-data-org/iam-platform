@@ -105,6 +105,8 @@ public class SecurityConfig {
                                     "/iam/auth/csrf",
                                     // 令牌换主体：凭据是令牌本身，见 PrincipalController
                                     "/iam/principal",
+                                    // 已接入应用目录：公开信息，登录页也要展示
+                                    "/iam/apps",
                                     // 服务间调用：凭据是"客户端"不是"用户"，
                                     // 表达不成一条 hasRole 规则，故这里放行、
                                     // 由 ClientCredentialInterceptor 在整个前缀上统一把关。
@@ -127,7 +129,12 @@ public class SecurityConfig {
                     if (fineGrained) {
                         auth.requestMatchers("/iam/admin/**").authenticated();
                     } else {
-                        auth.requestMatchers("/iam/admin/**").hasRole("chat2bi");
+                        // 回滚角色可配，默认是平台自己的 super_admin。
+                        // 曾经写死 chat2bi（问数的业务角色）——没接问数的部署
+                        // 一旦回滚就没人能进管理台
+                        auth.requestMatchers("/iam/admin/**")
+                                .hasRole(properties.getFunctionalPermissions()
+                                        .getRollbackRole());
                     }
                     auth.anyRequest().authenticated();
                 })

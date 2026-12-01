@@ -17,12 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -94,22 +92,17 @@ public class AdminAppService {
      * 后端也会拒绝（见 {@link #update} 等），前端的禁用只是别让人白点一次。
      */
     /**
-     * 分页列表。
+     * 分页的应用列表（**只含已接入的应用，不含内置客户端**）。
      *
-     * <h2>为什么内置客户端让分页变复杂</h2>
+     * <h2>内置客户端从这张表里挪走了</h2>
      *
-     * <p>内置客户端不在 {@code iam_app} 里（它们由 {@code seedClients} 创建），
-     * 所以 SQL 分页只能覆盖"托管应用"。这里做的是**合并空间分页**：
+     * <p>以前内置客户端混在同一个分页结果里。那造成了持续的误解：管理员看到
+     * 「问数资源服务器」会以为是有个应用叫这个名字——而它其实是平台自己
+     * 的一种客户端形态（只读目录服务），由环境变量决定存在与否。
+     * 混排让"哪些是我接入的应用"这个最基本的问题都答不清。
      *
-     * <ol>
-     *   <li>托管应用按 SQL 过滤，得到 {@code managedTotal} 与当前页的行</li>
-     *   <li>内置客户端数量最多四个，直接读出来在内存里按同一套条件过滤</li>
-     *   <li>总数 = 两者之和；偏移越过 {@code managedTotal} 时，这一页完全由
-     *       内置客户端组成</li>
-     * </ol>
-     *
-     * <p>内置永远排在最后（与之前"内置是背景信息"的排序一致），所以这个
-     * 合并不会把托管应用挤出当前页。
+     * <p>现在内置客户端单独走 {@link #builtinClients()}，管理台分两区展示。
+     * 分页也就退回到一条普通的 SQL 分页——不用再算"合并空间"。
      */
     public PagedResult<AppView> list(int page, int size, String keyword,
                                      String appType, Boolean enabled) {
@@ -119,34 +112,31 @@ public class AdminAppService {
         String typeFilter = normalizeTypeFilter(appType);
         String like = PageQuery.likePattern(keyword);
 
-        long managedTotal = apps.countPage(tenant, typeFilter, enabled, like);
-
-        List<AppView> builtins = matchingBuiltins(tenant, keyword, typeFilter, enabled);
-        long total = managedTotal + builtins.size();
+        long total = apps.countPage(tenant, typeFilter, enabled, like);
         if (total == 0) {
             return PagedResult.empty(requestedPage, pageSize);
         }
-
         int actualPage = PageQuery.actualPage(requestedPage, total, pageSize);
-        long offset = PageQuery.offset(actualPage, pageSize);
-
-        // 托管应用：只有偏移还落在托管区间里才去查。
-        // limit 要再按剩余量夹一次，否则偏移贴在边界时会把内置的位置也算进去
-        List<AppView> items = new ArrayList<>(pageSize);
-        long managedLimit = Math.max(0, Math.min(pageSize, managedTotal - offset));
-        if (managedLimit > 0) {
-            items.addAll(toViews(
-                    apps.selectPage(tenant, typeFilter, enabled, like,
-                            (int) managedLimit, Math.max(0, offset)),
-                    List.of()));
-        }
-        // 内置：偏移越过托管总数之后的部分从这里取
-        long builtinStart = Math.max(0, offset - managedTotal);
-        if (builtinStart < builtins.size()) {
-            long end = Math.min(builtins.size(), builtinStart + (pageSize - items.size()));
-            items.addAll(builtins.subList((int) builtinStart, (int) end));
-        }
+        List<AppView> items = toViews(
+                apps.selectPage(tenant, typeFilter, enabled, like,
+                        pageSize, PageQuery.offset(actualPage, pageSize)),
+                List.of());
         return new PagedResult<>(items, total, actualPage, pageSize);
+    }
+
+    /**
+     * 内置客户端（平台自带的接入形态）。
+     *
+     * <p><b>它们不是"接入的应用"</b>，而是 IAM 自己提供的四种客户端形态：
+     * 网关 BFF、只读目录服务、IM 渠道、A2A agent。由环境变量里的密钥决定
+     * 存在与否——没配就跳过，平台照常启动。
+     *
+     * <p>必须**可见**（看不见的客户端是最危险的那种），但要和真正的应用
+     * 分开显示：混在一起会让管理员以为它们是别人遗留的垃圾。
+     */
+    public List<AppView> builtinClients() {
+        String tenant = properties.getTenant();
+        return builtinClients(new HashSet<>(apps.selectClaimedClientIds(tenant)));
     }
 
     /**
@@ -167,32 +157,6 @@ public class AdminAppService {
     public AppStats stats() {
         AppMapper.AppStatsRow row = apps.selectStats(properties.getTenant());
         return new AppStats(row.total(), row.enabled(), row.disabled(), row.owners());
-    }
-
-    /**
-     * 与筛选条件匹配的内置客户端。
-     *
-     * <p>内置只有名字与 clientId 可以拿来筛：它们没有应用编码（显示为 {@code —}）、
-     * 没有负责人，也没有"停用"状态。按 {@code enabled=true} 筛时它们仍然出现——
-     * 它们是活着的客户端，藏起来比显示更危险。
-     */
-    private List<AppView> matchingBuiltins(String tenant, String keyword,
-                                           String typeFilter, Boolean enabled) {
-        List<AppView> all = builtinClients(new HashSet<>(apps.selectClaimedClientIds(tenant)));
-        String kw = keyword == null ? null : keyword.trim().toLowerCase(Locale.ROOT);
-        return all.stream()
-                .filter(a -> enabled == null || enabled)
-                .filter(a -> typeFilter == null || a.appType().name().equals(typeFilter))
-                .filter(a -> kw == null || kw.isEmpty()
-                        || a.name().toLowerCase(Locale.ROOT).contains(kw)
-                        || (a.clientId() != null
-                            && a.clientId().toLowerCase(Locale.ROOT).contains(kw))
-                        || (a.description() != null
-                            && a.description().toLowerCase(Locale.ROOT).contains(kw)))
-                // 稳定排序：内置按 id 是不对的（负 id，-1、-2…），按 clientId 排
-                .sorted(Comparator.comparing(AppView::clientId,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
     }
 
     private List<AppView> toViews(List<AppRow> managed, List<AppView> builtins) {
@@ -263,14 +227,32 @@ public class AdminAppService {
         return ids;
     }
 
-    private static String describeBuiltin(String clientId) {
-        return switch (clientId) {
-            case "chatdata-web-bff" -> "网关 BFF：浏览器授权码流程的会话载体";
-            case "ask-resource-server" -> "问数服务身份：读角色/用户目录";
-            case "channel-bot" -> "IM 渠道：换「代表已绑定用户」的令牌";
-            case "agent-mesh" -> "A2A agent：换「被代理用户」的令牌";
-            default -> "内置客户端";
-        };
+    /**
+     * 内置客户端的说明。
+     *
+     * <p>按配置里的实际 id 比对（那些 id 可配置），而文案只描述**这个角色在
+     * 协议里干什么**，不写任何业务应用的名字：IAM 是独立平台，
+     * 内置客户端不服务于某一个应用。
+     *
+     * <p>文案里点明「由配置创建」，因为管理员看到它们时会问两个问题：
+     * 这是不是某个应用留下的垃圾？能不能删？答案是——平台自带的接入形态，
+     * 由环境变量决定存在与否，在管理台里删不掉（也不该删）。
+     */
+    private String describeBuiltin(String clientId) {
+        var c = properties.getClients();
+        if (clientId.equals(c.getBffId())) {
+            return "浏览器授权码流程的会话载体（BFF），由配置创建";
+        }
+        if (clientId.equals(c.getResourceId())) {
+            return "只读目录服务：读角色 / 用户目录，由配置创建";
+        }
+        if (clientId.equals(c.getChannelId())) {
+            return "IM 渠道：换「代表已绑定用户」的令牌，由配置创建";
+        }
+        if (clientId.equals(c.getAgentMeshId())) {
+            return "A2A agent：换「被代理用户」的令牌，由配置创建";
+        }
+        return "内置客户端，由配置创建";
     }
 
     /** 详情。内置客户端也能查（用负 id 或 client_id）。 */
@@ -325,6 +307,7 @@ public class AdminAppService {
         params.put("appCode", appCode);
         params.put("name", name);
         params.put("description", blankToNull(input.description()));
+        params.put("entryUrl", normalizeEntryUrl(input.entryUrl()));
         params.put("appType", type.name());
         params.put("clientId", clientId);
         params.put("enabled", true);
@@ -377,6 +360,9 @@ public class AdminAppService {
         String description = input.description() == null
                 ? current.description() : blankToNull(input.description());
         String owner = input.owner() == null ? current.owner() : blankToNull(input.owner());
+        // 入口地址：null 表示不改，空串表示清空（与 owner 同一套语义）
+        String entryUrl = input.entryUrl() == null
+                ? current.entryUrl() : normalizeEntryUrl(input.entryUrl());
         boolean nextEnabled = input.enabled() == null ? current.enabled() : input.enabled();
         AppType type = input.appType() == null || input.appType().isBlank()
                 ? current.appType() : parseType(input.appType());
@@ -398,8 +384,8 @@ public class AdminAppService {
                     "改成「" + type.label() + "」必须填回调地址");
         }
 
-        apps.update(properties.getTenant(), id, name, description, type.name(),
-                nextEnabled, owner);
+        apps.update(properties.getTenant(), id, name, description, entryUrl,
+                type.name(), nextEnabled, owner);
 
         if (client != null) {
             clients.save(applyConfig(client, type, nextEnabled, redirectUri, scopes));
@@ -645,6 +631,33 @@ public class AdminAppService {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    /**
+     * 归一化应用入口地址。
+     *
+     * <p>空白 = 没有独立入口（返回 null）。这是允许的：服务间调用、渠道、
+     * 嵌入式宿主这类应用没有"用户点进去"的页面。
+     *
+     * <p><b>只接受站内绝对路径</b>（以单个 {@code /} 开头）。理由不是洁癖：
+     * 这个地址会被渲染成管理台里的链接，若允许填 {@code https://evil.example}
+     * 或协议相对写法 {@code //evil.example}，管理员（或被攻破的管理员账号）
+     * 就能在平台自己的页面上挂一个指向任意站点的入口——那是一条现成的钓鱼路径，
+     * 且披着平台自己的域名。要外链就单独开一个字段并显式标注，别和"进入应用"混用。
+     */
+    private static String normalizeEntryUrl(String raw) {
+        String value = blankToNull(raw);
+        if (value == null) {
+            return null;
+        }
+        if (!value.startsWith("/") || value.startsWith("//")) {
+            throw new IamAdminException(
+                    "应用入口必须是站内路径，以 / 开头（如 /app/ask）：" + value);
+        }
+        if (value.length() > 512) {
+            throw new IamAdminException("应用入口过长（上限 512）");
+        }
+        return value;
     }
 
     /**

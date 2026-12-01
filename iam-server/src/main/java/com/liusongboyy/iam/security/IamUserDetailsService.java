@@ -4,6 +4,8 @@ import com.liusongboyy.iam.config.IamProperties;
 import com.liusongboyy.iam.org.OrgMapper;
 import com.liusongboyy.iam.org.OrgRow;
 import com.liusongboyy.iam.permission.EffectivePermissionResolver;
+import com.liusongboyy.iam.role.RoleMapper;
+import com.liusongboyy.iam.role.RoleRow;
 import com.liusongboyy.iam.user.UserMapper;
 import com.liusongboyy.iam.user.UserRow;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -13,8 +15,11 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * 认证时的主体加载。
@@ -41,13 +46,16 @@ public class IamUserDetailsService implements UserDetailsService {
      * 一个走现查）会得到**界面有按钮、点了全 403**，连内置超管都一样。
      */
     private final EffectivePermissionResolver permissions;
+    /** 角色名。前端不再自己维护一张"角色码 → 显示名"的映射表。 */
+    private final RoleMapper roles;
 
     public IamUserDetailsService(UserMapper users, OrgMapper orgs, IamProperties properties,
-                                 EffectivePermissionResolver permissions) {
+                                 EffectivePermissionResolver permissions, RoleMapper roles) {
         this.users = users;
         this.orgs = orgs;
         this.properties = properties;
         this.permissions = permissions;
+        this.roles = roles;
     }
 
     /**
@@ -81,6 +89,7 @@ public class IamUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("用户不存在");
         }
         OrgRow org = orgs.selectPrimaryByUser(user.id());
+        Set<String> roleCodes = new HashSet<>(users.selectRoleCodes(user.id()));
         return new IamUserDetails(
                 user.id(),
                 properties.getTenant(),
@@ -92,8 +101,28 @@ public class IamUserDetailsService implements UserDetailsService {
                 orgs.selectOrgPathsByUser(user.id()),
                 orgs.selectOrgCodePathsByUser(user.id()),
                 org == null ? null : org.codePath(),
-                new HashSet<>(users.selectRoleCodes(user.id())),
+                roleCodes,
+                namesOf(roleCodes),
                 permissions.resolve(user),
                 user.tokenVersion());
+    }
+
+    /**
+     * 角色码 → 显示名。
+     *
+     * <p>查不到的角色码不回一个编造的名字：调用方（前端）自己决定怎么显示一个
+     * 未知角色。角色表很小（十级），而且这里只在"取当前主体"时走一次。
+     */
+    private Map<String, String> namesOf(Set<String> codes) {
+        if (codes.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> out = new HashMap<>();
+        for (RoleRow row : roles.selectAll(properties.getTenant())) {
+            if (codes.contains(row.code())) {
+                out.put(row.code(), row.name());
+            }
+        }
+        return out;
     }
 }

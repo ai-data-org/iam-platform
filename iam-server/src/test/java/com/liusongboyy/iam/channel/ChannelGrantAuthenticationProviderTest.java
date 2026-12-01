@@ -116,7 +116,7 @@ class ChannelGrantAuthenticationProviderTest {
     }
 
     @Test
-    @DisplayName("★ 客户端不是 channel-bot → 拒绝（光有 grant type 不够）")
+    @DisplayName("★ 客户端不是配置的渠道客户端 → 拒绝（光有 grant type 不够）")
     void rejectsForeignClient() {
         // 别的客户端就算注册了这个 grant type，也不能换令牌
         var token = request("feishu", "zhangsan", "some-other-client");
@@ -133,7 +133,7 @@ class ChannelGrantAuthenticationProviderTest {
     void rejectsUnboundUser() {
         when(users.selectBoundToChannel(anyString(), anyString(), anyString())).thenReturn(null);
 
-        var token = request("feishu", "zhangsan", "channel-bot");
+        var token = request("feishu", "zhangsan", "iam-channel");
 
         assertThatThrownBy(() -> provider.authenticate(token))
                 .isInstanceOf(OAuth2AuthenticationException.class)
@@ -151,7 +151,7 @@ class ChannelGrantAuthenticationProviderTest {
         when(users.selectBoundToChannel(anyString(), anyString(), eq("dingtalk")))
                 .thenReturn(new UserRow(1L, "zhangsan", null, "张三", "ACTIVE", 0));
 
-        var token = request("feishu", "zhangsan", "channel-bot");
+        var token = request("feishu", "zhangsan", "iam-channel");
 
         assertThatThrownBy(() -> provider.authenticate(token))
                 .isInstanceOf(OAuth2AuthenticationException.class);
@@ -164,7 +164,7 @@ class ChannelGrantAuthenticationProviderTest {
         when(users.selectBoundToChannel(anyString(), anyString(), anyString()))
                 .thenReturn(new UserRow(1L, "zhangsan", null, "张三", "DISABLED", 0));
 
-        var token = request("feishu", "zhangsan", "channel-bot");
+        var token = request("feishu", "zhangsan", "iam-channel");
 
         assertThatThrownBy(() -> provider.authenticate(token))
                 .isInstanceOf(OAuth2AuthenticationException.class)
@@ -179,7 +179,7 @@ class ChannelGrantAuthenticationProviderTest {
                 .thenReturn(new UserRow(1L, "zhangsan", null, "张三", "DISABLED", 0));
 
         assertThatThrownBy(() -> provider.authenticate(
-                request("dingtalk", "zhangsan", "channel-bot")))
+                request("dingtalk", "zhangsan", "iam-channel")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
 
         verify(users).selectBoundToChannel("t_default", "zhangsan", "dingtalk");
@@ -204,7 +204,7 @@ class ChannelGrantAuthenticationProviderTest {
                         java.time.Instant.now().plusSeconds(300),
                         java.util.Set.of("ask.read")));
 
-        Authentication result = provider.authenticate(request("feishu", "zhangsan", "channel-bot"));
+        Authentication result = provider.authenticate(request("feishu", "zhangsan", "iam-channel"));
 
         assertThat(result).isNotNull();
         org.mockito.ArgumentCaptor<org.springframework.security.oauth2.server.authorization.OAuth2Authorization>
@@ -248,7 +248,7 @@ class ChannelGrantAuthenticationProviderTest {
         }
         when(tokenGenerator.generate(any())).thenReturn(new ClaimsLike());
 
-        provider.authenticate(request("feishu", "zhangsan", "channel-bot"));
+        provider.authenticate(request("feishu", "zhangsan", "iam-channel"));
 
         org.mockito.ArgumentCaptor<org.springframework.security.oauth2.server.authorization.OAuth2Authorization>
                 saved = org.mockito.ArgumentCaptor.forClass(

@@ -31,7 +31,15 @@ public final class AppInputs {
             String clientId,
             String redirectUri,
             List<String> scopes,
-            String owner
+            String owner,
+            /**
+             * 用户从这里进入应用，站内路径（如 {@code /app/ask}）。可空。
+             *
+             * <p>加它是因为 IAM 顶栏曾经硬编码一个「去问数」——那是拆分期的遗留。
+             * 现在入口是**应用的属性**：没有它，新接入的应用在 IAM 里没有入口；
+             * 有了它，管理台能列出「你能进的系统」而不需要知道任何具体应用。
+             */
+            String entryUrl
     ) {
     }
 
@@ -59,7 +67,13 @@ public final class AppInputs {
             String owner,
             String appType,
             String redirectUri,
-            List<String> scopes
+            List<String> scopes,
+            /**
+             * 入口地址。{@code null} = 不改；空串 = 清空（该应用没有独立入口）。
+             * 与其他「空则不改」的字段不同，这里必须能表达"清空"——
+             * 一个应用从有入口变成没有入口是合法状态。
+             */
+            String entryUrl
     ) {
     }
 

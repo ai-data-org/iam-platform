@@ -15,6 +15,13 @@ export interface AppView {
   appCode: string
   name: string
   description: string | null
+  /**
+   * 用户从这里进入应用（站内路径，如 `/app/order`）。null = 没有独立入口。
+   *
+   * 它是**应用的属性**而不是平台常量：IAM 不再硬编码任何一个应用的地址，
+   * 顶栏的「进入应用」完全由已注册应用驱动。
+   */
+  entryUrl: string | null
   appType: AppType
   /**
    * 可为 null：平台本体（IAM 自己）用会话登录，不走 OAuth 客户端。
@@ -42,6 +49,8 @@ export interface AppCreateForm {
   appCode: string
   name: string
   description: string
+  /** 站内路径。留空表示这个应用没有给用户点的入口（服务间客户端等）。 */
+  entryUrl: string
   appType: AppType
   /**
    * 可为 null：平台本体（IAM 自己）用会话登录，不走 OAuth 客户端。
@@ -67,6 +76,8 @@ export interface AppUpdateForm {
   appType: AppType
   redirectUri: string
   scopes: string[]
+  /** 空串 = 清空入口（该应用不再出现在「进入应用」里）。 */
+  entryUrl: string
 }
 
 /** 新建结果：**明文密钥只在这里出现一次**。 */
@@ -136,6 +147,40 @@ export async function listApps(query: AppQuery = {}): Promise<Page<AppView>> {
   if (query.enabled !== undefined) params.set('enabled', String(query.enabled))
   const qs = params.toString()
   return (await get<Envelope<Page<AppView>>>(`/iam/admin/apps${qs ? `?${qs}` : ''}`)).data
+}
+
+/**
+ * 已接入应用的目录。
+ *
+ * 与 {@link listApps} 是两回事：那个是**管理**视角（要 `iam.apps` 权限，
+ * 含启用状态、密钥、客户端、负责人）；这个是**产品目录**——"这个平台接入了
+ * 哪些系统"，**不需要登录**，因为登录页也要展示同一份。
+ *
+ * IAM 顶栏的「进入应用」与登录页的「已接入」都用它渲染，
+ * 所以平台代码里不出现任何具体应用的地址。
+ */
+export interface AppEntry {
+  appCode: string
+  name: string
+  entryUrl: string
+  description: string | null
+}
+
+export async function listMyApps(): Promise<AppEntry[]> {
+  return (await get<Envelope<AppEntry[]>>('/iam/apps')).data
+}
+
+/**
+ * 内置客户端（平台自带的接入形态，**不是接入的应用**）。
+ *
+ * 四种形态：网关 BFF / 只读目录服务 / IM 渠道 / A2A agent。由环境变量里的
+ * 密钥决定存在与否——没配就跳过，平台照常启动。
+ *
+ * 管理台要和真正的应用**分开显示**：混排会让管理员以为
+ * 「问数资源服务器」是某个应用留下的东西。
+ */
+export async function listBuiltinClients(): Promise<AppView[]> {
+  return (await get<Envelope<AppView[]>>('/iam/admin/apps/builtin-clients')).data
 }
 
 /** 顶部统计。只算托管应用——内置客户端没有"停用"这个动作。 */

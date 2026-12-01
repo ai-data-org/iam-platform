@@ -34,17 +34,12 @@ public class AdminAppController {
     }
 
     /**
-     * 列表。
+     * 已接入应用的分页列表。
      *
-     * <p>返回两部分合并后的结果：{@code iam_app} 里的记录，加上
-     * {@code seedClients} 建的内置客户端（标 {@code builtin=true}）。
-     *
-     * <p>内置的也返回是刻意的：不显示的话管理员会以为「只有 2 个应用」，
-     * 而实际有 5 个客户端在换令牌。
-     *
-     * <p>分页是**合并空间**的：托管应用走 SQL 分页，内置客户端（最多四个）
-     * 读出来在内存里按同一套条件过滤，排在这之后。所以翻到最后一页看到的
-     * 是内置客户端，而不是"少了几条"。
+     * <p><b>只含 {@code iam_app} 里的应用</b>，不含内置客户端——那些是平台
+     * 自带的客户端形态（BFF / 只读目录服务 / IM 渠道 / A2A agent），
+     * 走 {@code /builtin-clients}。两者混排会让管理员以为
+     * 「问数资源服务器」是某个应用留下的东西。
      *
      * <p>{@code enabled} 传 null 表示不筛——"全部状态"必须能表达，
      * 否则默认只看启用会让停用的应用看起来像被删了。
@@ -70,6 +65,17 @@ public class AdminAppController {
     @PreAuthorize("@perm.has('iam.apps')")
     public Result<List<AppView>> options() {
         return Result.success(service.options());
+    }
+
+    /**
+     * 内置客户端（平台自带的接入形态，不是接入的应用）。
+     *
+     * <p>不加分页：它们最多四个，且由配置决定，不该被当作"可翻页的数据"。
+     */
+    @GetMapping("/builtin-clients")
+    @PreAuthorize("@perm.has('iam.apps')")
+    public Result<List<AppView>> builtinClients() {
+        return Result.success(service.builtinClients());
     }
 
     /** 顶部统计。只算托管应用；内置客户端没有"停用"这个动作，不计入。 */

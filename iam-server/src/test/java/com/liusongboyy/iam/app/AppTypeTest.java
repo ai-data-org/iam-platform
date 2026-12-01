@@ -107,12 +107,16 @@ class AppTypeTest {
     }
 
     @Test
-    @DisplayName("不填 scope 时用类型默认值")
-    void defaultScopes() {
-        assertThat(AppType.WEB_APP.effectiveScopes(null))
-                .containsExactly("ask.read", "ask.feedback");
-        assertThat(AppType.SERVICE.effectiveScopes(List.of()))
-                .containsExactly("iam.principal");
+    @DisplayName("★ 不填 scope 时不给任何业务 scope（IAM 不知道接入方的业务）")
+    void defaultScopesAreEmpty() {
+        // 曾经默认给 ask.read / ask.feedback —— 拆分期遗留。它让每个新接入的应用
+        // 凭空拿到问数的 scope，而 scope 是资源服务器判能力的依据
+        for (AppType type : AppType.values()) {
+            assertThat(type.effectiveScopes(null))
+                    .as("%s 不该有默认业务 scope", type)
+                    .isEmpty();
+            assertThat(type.effectiveScopes(List.of())).isEmpty();
+        }
         // 填了就用填的
         assertThat(AppType.SERVICE.effectiveScopes(List.of("custom.scope")))
                 .containsExactly("custom.scope");

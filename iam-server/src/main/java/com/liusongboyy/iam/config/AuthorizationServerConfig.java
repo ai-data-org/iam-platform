@@ -105,9 +105,24 @@ public class AuthorizationServerConfig {
     }
 
     /**
-     * 首次启动注册客户端；已存在则不动。
+     * 首次启动注册内置客户端；已存在或没配密钥则跳过。
      *
-     * <p>不覆盖已有记录：管理员可能已经轮换过 secret，启动时覆盖会把线上客户端踢掉。
+     * <h2>没配密钥必须跳过，不能抛</h2>
+     *
+     * <p>以前这里是「缺 secret 就抛 {@code IllegalStateException}」。那意味着
+     * 一个**完全独立、没接问数**的 IAM 部署会因为没设 {@code IAM_BFF_SECRET}
+     * 而起不来——平台把一个它并不需要的应用设成了启动前提。
+     *
+     * <p>内置客户端是**可选的便利**：它们分别对应「网关 BFF / 只读目录服务 /
+     * IM 渠道 / A2A agent」四种接入形态。谁需要，谁就配那个密钥；
+     * 不配就是不使用这种形态，那不构成错误。
+     *
+     * <p>真正必需的数据（第一个超管、内置角色）由 {@code bootstrap-admin}
+     * profile 负责，不在这里。
+     *
+     * <h2>不覆盖已有记录</h2>
+     *
+     * <p>管理员可能已经轮换过 secret，启动时覆盖会把线上客户端踢掉。
      */
     @Bean
     public ApplicationRunner seedClients(RegisteredClientRepository clients,
@@ -121,21 +136,34 @@ public class AuthorizationServerConfig {
         };
     }
 
+    /**
+     * 缺密钥时跳过并记一笔，返回 true 表示「调用方应当直接返回」。
+     *
+     * <p>日志用 INFO 而不是 WARN：没配一个可选客户端是正常状态，
+     * 用 WARN 会让每个全新部署的日志第一屏都是黄字。
+     */
+    private static boolean skipped(String secret, String clientId) {
+        if (secret != null && !secret.isBlank()) {
+            return false;
+        }
+        log.info("未配置内置客户端 {} 的密钥，跳过。需要这种接入形态时设置对应环境变量即可",
+                clientId);
+        return true;
+    }
+
     private static void seedBff(RegisteredClientRepository clients, IamProperties props,
                                 PasswordEncoder encoder) {
         if (clients.findByClientId(props.getClients().getBffId()) != null) {
             return;
         }
         String secret = props.getClients().getBffSecret();
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException(
-                    "缺少 iam.clients.bff-secret（环境变量 IAM_BFF_SECRET）。"
-                            + "客户端密钥不设默认值——共用默认值等于谁都能冒充 BFF。");
+        if (skipped(secret, props.getClients().getBffId())) {
+            return;
         }
         RegisteredClient client = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId(props.getClients().getBffId())
                 .clientSecret(encoder.encode(secret))
-                .clientName("问数 Web BFF")
+                .clientName("Web BFF")
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
@@ -159,14 +187,13 @@ public class AuthorizationServerConfig {
             return;
         }
         String secret = props.getClients().getResourceSecret();
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException(
-                    "缺少 iam.clients.resource-secret（环境变量 IAM_RESOURCE_SECRET）。");
+        if (skipped(secret, props.getClients().getResourceId())) {
+            return;
         }
         RegisteredClient client = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId(props.getClients().getResourceId())
                 .clientSecret(encoder.encode(secret))
-                .clientName("问数资源服务器")
+                .clientName("资源服务器")
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
                 .scope("iam.principal")
@@ -182,7 +209,7 @@ public class AuthorizationServerConfig {
      * <p>它只能换「已绑定用户」的令牌——权限边界在
      * {@code ChannelGrantAuthenticationProvider} 里，不在这里。
      *
-     * <p>**代表用户时只管着 ask.read / ask.feedback**，与 BFF 同权。渠道不该比浏览器
+     * <p>代表用户时它能申请的就是接入方给的业务 scope——渠道不该比浏览器
      * 多任何能力：它能看到的，就是那个人在 Web 上能看到的。
      *
      * <p>除此之外它还有一条 {@code client_credentials}——<b>不是为了代表用户，
@@ -196,10 +223,8 @@ public class AuthorizationServerConfig {
             return;
         }
         String secret = props.getClients().getChannelSecret();
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException(
-                    "缺少 iam.clients.channel-secret（环境变量 IAM_CHANNEL_SECRET）。"
-                            + "不设默认值——共用默认值等于谁都能冒充渠道为任意用户签发令牌。");
+        if (skipped(secret, props.getClients().getChannelId())) {
+            return;
         }
         RegisteredClient client = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId(props.getClients().getChannelId())
@@ -239,10 +264,8 @@ public class AuthorizationServerConfig {
             return;
         }
         String secret = props.getClients().getAgentMeshSecret();
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException(
-                    "缺少 iam.clients.agent-mesh-secret（环境变量 IAM_MESH_SECRET）。"
-                            + "不设默认值——共用默认值等于谁都能冒充 mesh 为任意已授权用户签发令牌。");
+        if (skipped(secret, props.getClients().getAgentMeshId())) {
+            return;
         }
         RegisteredClient client = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId(props.getClients().getAgentMeshId())

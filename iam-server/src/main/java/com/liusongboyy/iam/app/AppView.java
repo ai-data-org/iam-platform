@@ -31,6 +31,13 @@ public record AppView(
         String appCode,
         String name,
         String description,
+        /**
+         * 用户从这里进入应用（如 {@code /app/ask}）。可为空 = 没有独立入口。
+         *
+         * <p>管理台据此渲染「进入应用」的链接；为空时不显示链接，
+         * 而不是给一个指向 404 的按钮。
+         */
+        String entryUrl,
         AppType appType,
         /** 可为空：平台本体（IAM 自己）不走 OAuth 客户端接入。 */
         String clientId,
@@ -61,7 +68,7 @@ public record AppView(
             scopes = List.copyOf(client.getScopes());
         }
         return new AppView(row.id(), row.appCode(), row.name(), row.description(),
-                row.type(), row.clientId(), row.enabled(), row.owner(),
+                row.entryUrl(), row.type(), row.clientId(), row.enabled(), row.owner(),
                 row.createdAt(), false, roleCount, redirect, scopes);
     }
 
@@ -71,7 +78,8 @@ public record AppView(
                            org.springframework.security.oauth2.server.authorization.client
                                    .RegisteredClient client) {
         String redirect = client.getRedirectUris().stream().findFirst().orElse("");
-        return new AppView(id, "—", name, description, type, clientId, enabled,
+        // 内置客户端没有 iam_app 记录，也就没有入口地址——它们不是给人点的页面
+        return new AppView(id, "—", name, description, null, type, clientId, enabled,
                 null, null, true, 0, redirect, List.copyOf(client.getScopes()));
     }
 }

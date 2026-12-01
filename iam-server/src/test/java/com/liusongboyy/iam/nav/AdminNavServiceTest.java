@@ -45,7 +45,7 @@ class AdminNavServiceTest {
             "ask.admin.models", "ask.admin.domains", "ask.admin.datasources");
 
     private static AppRow app(String appCode, String navJson) {
-        return new AppRow(1L, appCode, appCode, null, "WEB_APP", null,
+        return new AppRow(1L, appCode, appCode, null, null, "WEB_APP", null,
                 true, null, LocalDateTime.now(), navJson);
     }
 
@@ -96,7 +96,7 @@ class AdminNavServiceTest {
         @Test
         @DisplayName("★ 停用的应用不出现在导航里")
         void disabledAppExcluded() {
-            AppRow disabled = new AppRow(2L, "ask", "问数", null, "WEB_APP", null,
+            AppRow disabled = new AppRow(2L, "ask", "问数", null, null, "WEB_APP", null,
                     false, null, LocalDateTime.now(), """
                     {"sections":[{"label":"问数","items":[
                       {"label":"模型","path":"/app/admin/models",

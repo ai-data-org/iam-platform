@@ -17,8 +17,9 @@ import java.util.Optional;
  * <h2>为什么不让管理员直接选 grant type</h2>
  *
  * <p>{@code urn:chatdata:params:oauth:grant-type:embed} 这种串没人记得住，
- * 而它背后的语义是「我要嵌问数」。用类型表达意图，由本类翻译成正确的
- * 客户端配置——选错了不会报错、只是换不到令牌，那种失败最难查。
+ * 而它背后的语义是「我要把一个页面嵌进宿主系统」。用类型表达意图，
+ * 由本类翻译成正确的客户端配置——选错了不会报错、只是换不到令牌，
+ * 那种失败最难查。
  *
  * <h2>每种类型带什么</h2>
  *
@@ -36,8 +37,8 @@ public enum AppType {
     /**
      * 浏览器应用，走 BFF 模式。
      *
-     * <p>问数、数据质量都属于这类：浏览器只拿会话 Cookie，
-     * 令牌留在网关。所以 {@code requireProofKey} 必须开（OAuth 2.1 强制 PKCE）。
+     * <p>浏览器只拿会话 Cookie，令牌留在网关（BFF 模式）。
+     * 所以 {@code requireProofKey} 必须开（OAuth 2.1 强制 PKCE）。
      */
     WEB_APP("Web 应用（浏览器）", true),
 
@@ -66,7 +67,7 @@ public enum AppType {
      */
     EMBED_HOST("嵌入式宿主", false),
 
-    /** A2A agent：代表被代理用户去问数。 */
+    /** A2A agent：代表被代理的用户去调用接入方。 */
     AGENT("A2A Agent", false);
 
     private final String label;
@@ -198,16 +199,41 @@ public enum AppType {
         };
     }
 
-    /** 类型默认的 scope。填了就用填的。 */
+    /**
+     * 类型默认的 scope。填了就用填的。
+     *
+     * <h2>为什么默认值里没有业务 scope</h2>
+     *
+     * <p>以前这里给每个 Web / 渠道 / 嵌入 / agent 应用预设
+     * {@code ask.read, ask.feedback}——那是拆分期的遗留：IAM 只服务问数。
+     *
+     * <p>现在 IAM 是独立平台，**它不知道任何应用的业务 scope**。
+     * 把问数的 scope 当默认值有两个实打实的问题：
+     *
+     * <ol>
+     *   <li>新接入的应用（比如数据质量）会凭空拿到两个它用不到的 scope。
+     *       scope 是资源服务器判能力的依据，多一个就是多一份权限</li>
+     *   <li>它把"问数"这个具体应用写死进了平台代码——正是拆分要消除的东西</li>
+     * </ol>
+     *
+     * <p>所以默认只给**平台自己的** scope（IAM 能验证的那些），业务的 scope
+     * 由接入方在注册时自己填、自己上报。{@link #SERVICE} 保留
+     * {@code iam.principal} 是因为它读的是 IAM 自己的目录接口。
+     */
     public List<String> effectiveScopes(List<String> requested) {
         if (requested != null && !requested.isEmpty()) {
             return requested;
         }
-        return switch (this) {
-            case WEB_APP -> List.of("ask.read", "ask.feedback");
-            case SERVICE -> List.of("iam.principal");
-            case CHANNEL, EMBED_HOST, AGENT -> List.of("ask.read", "ask.feedback");
-        };
+        // **一个都不给。**
+        //
+        // 曾经想给这些类型兜个 iam.principal（"读角色/用户目录"），但那同样是
+        // 过度授权：嵌入式宿主、agent 多数只需要换令牌，根本用不到读全量用户目录。
+        // 而 iam.principal 恰恰是 IamServiceClientAuth 里明确警告过的那个宽 scope。
+        //
+        // 空集合有一个显式代价：管理员建应用时不填 scope，这个客户端就申请不到
+        // 任何 scope。那是**正确的失败形态**——它逼着接入方想清楚自己要什么，
+        // 而不是默默拿到一堆自己都不了解的权限。管理台的 Scope 字段会提示这一点。
+        return List.of();
     }
 
     /** 从已注册的客户端反推类型。用于展示内置客户端。 */

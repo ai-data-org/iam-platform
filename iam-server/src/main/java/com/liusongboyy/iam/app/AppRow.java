@@ -17,6 +17,14 @@ public record AppRow(
         String appCode,
         String name,
         String description,
+        /**
+         * 用户从这里进入应用（如 {@code /app/ask}）。可为空 = 没有独立入口。
+         *
+         * <p>是**应用的属性**而不是平台的常量：IAM 不服务于某一个应用，
+         * 顶栏硬编码一个入口会让别的接入方没有入口、而没接那个应用的部署上
+         * 那个入口永远 404。
+         */
+        String entryUrl,
         String appType,
         /** 可为空：平台本体（IAM 自己）不走 OAuth 客户端接入。 */
         String clientId,

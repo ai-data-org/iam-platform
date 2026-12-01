@@ -22,12 +22,15 @@ export const P = {
   IAM_APPS_WRITE: 'iam.apps.write',
   IAM_APPS_DELETE: 'iam.apps.delete',
   IAM_PERMISSIONS_REVIEW: 'iam.permissions.review',
-
-  // 问数管理台（IAM 前端不用，列在这里是为了与后端目录保持可对照）
-  ASK_ADMIN_DATASOURCES: 'ask.admin.datasources',
-  ASK_ADMIN_DOMAINS: 'ask.admin.domains',
-  ASK_ADMIN_ASSISTANTS: 'ask.admin.assistants',
-  ASK_ADMIN_FEEDBACK: 'ask.admin.feedback',
 } as const
+
+/*
+ * **这里只放 IAM 自己的权限码。**
+ *
+ * 接入应用的权限码（如 ask.admin.datasources）由应用自己上报、IAM 审核后
+ * 存进 iam_permission，前端从 `GET /iam/admin/permissions` 拿。
+ * 曾经这里列过 4 个问数的常量——那是拆分期的遗留，且从来没人用：
+ * 平台代码里出现某个应用的码，接第三个应用就要改前端。
+ */
 
 export type PermissionCode = (typeof P)[keyof typeof P]

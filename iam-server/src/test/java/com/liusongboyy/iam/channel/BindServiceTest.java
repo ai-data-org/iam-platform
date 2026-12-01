@@ -57,7 +57,7 @@ class BindServiceTest {
                 7L, "t_default", "zhangsan", "张三", 110L, "SUB-EAST",
                 "/1/100/110/", List.of("/1/100/110/"),
                 List.of("/HQ/HQ-CVS/SUB-EAST/"), "/HQ/HQ-CVS/SUB-EAST/",
-                Set.of("chat2bi"), Set.of(), 0));
+                Set.of("reviewer"), java.util.Map.of(), Set.of(), 0));
     }
 
     @Test

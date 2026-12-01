@@ -48,15 +48,27 @@ public class IamProperties {
     /**
      * 功能权限（页面 / 按钮 / tab）的开关与缓存。
      *
-     * <p><strong>这个开关是回滚闸。</strong>关闭后 IAM 与 ask 两侧都退回旧的
-     * "必须持有 {@code chat2bi}" 行为。存在的理由：这套改动把粗粒度的角色门槛
-     * 换成了逐项判定，一旦 IAM 回滚，{@code /iam/principal} 不再返回权限，
-     * ask 的管理面会整体 403——那时需要一个不需要改代码就能退回去的开关。
+     * <p><strong>这个开关是回滚闸。</strong>关闭后管理面退回旧的粗粒度角色判据。
+     * 存在的理由：这套改动把粗粒度的角色门槛换成了逐项判定，一旦回滚，
+     * 接入方的管理面会整体 403——那时需要一个不需要改代码就能退回去的开关。
+     *
+     * <p><b>回滚角色是可以配的</b>（{@link #rollbackRole}）。以前写死
+     * {@code chat2bi}——那是问数的业务角色，放在独立 IAM 里意味着：
+     * 没有接入问数的部署上，一旦关掉功能权限，**所有人都进不去管理台**。
+     * 现在默认用平台自己的 {@code super_admin}。
      */
     public static class FunctionalPermissions {
 
-        /** 关闭后 {@code @perm.has(...)} 一律放行，过滤链维持旧的 {@code hasRole}。 */
+        /** 关闭后 {@code @perm.has(...)} 一律放行，过滤链改用 {@link #rollbackRole}。 */
         private boolean enabled = true;
+
+        /**
+         * 回滚后管理面要求的角色。
+         *
+         * <p>默认是平台自己的内置超管，不是某个接入应用的业务角色——
+         * 后者会让"没有接入那个应用的部署"在回滚时无人能进管理台。
+         */
+        private String rollbackRole = "super_admin";
 
         /**
          * 权限解析缓存秒数。
@@ -68,6 +80,14 @@ public class IamProperties {
 
         public boolean isEnabled() {
             return enabled;
+        }
+
+        public String getRollbackRole() {
+            return rollbackRole;
+        }
+
+        public void setRollbackRole(String rollbackRole) {
+            this.rollbackRole = rollbackRole;
         }
 
         public void setEnabled(boolean enabled) {
@@ -83,15 +103,33 @@ public class IamProperties {
         }
     }
 
+    /**
+     * 内置客户端。
+     *
+     * <h2>默认 id 是平台自己的名字，不是某个接入应用的</h2>
+     *
+     * <p>以前默认 {@code chatdata-web-bff} / {@code ask-resource-server}——
+     * 那是问数的客户端名被写成了平台的默认值。一个独立 IAM 平台用下游应用的
+     * 名字命名自己的默认客户端，会让管理员在应用列表里看到一堆不认识的东西，
+     * 也意味着"换一个部署要改代码"。
+     *
+     * <p>它们都是**可选**的：没配密钥就跳过（见
+     * {@code AuthorizationServerConfig.seedClients}）。所有 id 与密钥都能用
+     * 环境变量覆盖，既有部署沿用旧名字即可。
+     */
     public static class Clients {
 
-        /** Web BFF 客户端。机密客户端，走授权码 + PKCE。 */
-        private String bffId = "chatdata-web-bff";
+        /**
+         * Web BFF 客户端：浏览器授权码流程的会话载体。
+         *
+         * <p>一个部署如果要用 BFF 模式接入 Web 应用，就配 {@code IAM_BFF_SECRET}。
+         */
+        private String bffId = "iam-bff";
         private String bffSecret;
         private String bffRedirectUri = "http://127.0.0.1:8080/bff/callback";
 
-        /** 资源服务器客户端。用于内省时证明"我是可信服务"。 */
-        private String resourceId = "ask-resource-server";
+        /** 只读目录服务客户端：读角色 / 用户目录。对应 {@code /iam/policy/**}。 */
+        private String resourceId = "iam-directory";
         private String resourceSecret;
 
         /**
@@ -101,7 +139,7 @@ public class IamProperties {
          * 与资源服务器的区别：资源服务器证明"我是可信服务"，
          * channel 还要证明"这个用户确实绑定在我的渠道上"——见 ChannelGrantAuthenticationProvider。
          */
-        private String channelId = "channel-bot";
+        private String channelId = "iam-channel";
         private String channelSecret;
 
         /**
@@ -111,7 +149,7 @@ public class IamProperties {
          * channel 面向「飞书推送的人」，mesh 面向「公司内其他 agent」。
          * 共用一个客户端，出问题时分不清是谁在冒充。
          */
-        private String agentMeshId = "agent-mesh";
+        private String agentMeshId = "iam-agent-mesh";
         private String agentMeshSecret;
 
         public String getBffId() {

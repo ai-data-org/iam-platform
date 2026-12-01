@@ -17,6 +17,11 @@ export interface Principal {
   orgCode?: string | null
   roles?: string[]
   /**
+   * 角色码 → 显示名。由 IAM 给出，前端不再维护"角色码 → 中文名"的映射表：
+   * 接入应用的业务角色是接入方自己管的名字，前端写死一份会在改名后显示错。
+   */
+  roleNames?: Record<string, string>
+  /**
    * 功能权限码（页面/按钮/tab）。
    *
    * 与 `roles` 是两个维度：角色决定"能看哪些行"（数据策略按角色匹配），

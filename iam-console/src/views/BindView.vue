@@ -97,10 +97,10 @@ function channelLabel(channel: string | undefined): string {
         <span class="mark ok" aria-hidden="true">✓</span>
         <h1 class="page-title">绑定成功</h1>
         <p class="sub">
-          现在可以回 {{ channelLabel(preview?.channel) }} 直接提问了。
-          你的权限与在问数页面看到的完全一致。
+          现在可以回 {{ channelLabel(preview?.channel) }} 直接使用了。
+          你的权限与登录后看到的完全一致。
         </p>
-        <a class="btn btn-primary" href="/app/ask">去问数</a>
+        <RouterLink to="/account" class="btn btn-primary">回到我的账号</RouterLink>
       </template>
 
       <!-- 票据无效 / 接口报错 -->
@@ -121,14 +121,14 @@ function channelLabel(channel: string | undefined): string {
           将绑定到当前登录账号 <strong>{{ preview?.currentUser }}</strong>。
         </p>
         <p class="sub note">
-          绑定后，你在{{ channelLabel(preview?.channel) }}里提的问题会以这个账号的身份执行，
+          绑定后，你在{{ channelLabel(preview?.channel) }}里的操作会以这个账号的身份执行，
           能看的数据与这里完全相同。不是你本人的账号请勿绑定。
         </p>
         <div class="acts">
           <button class="btn btn-primary" type="button" :disabled="submitting" @click="confirm">
             {{ submitting ? '绑定中…' : '确认绑定' }}
           </button>
-          <a class="btn btn-quiet" href="/app/ask">不是我，取消</a>
+          <RouterLink to="/account" class="btn btn-quiet">不是我，取消</RouterLink>
         </div>
       </template>
     </div>

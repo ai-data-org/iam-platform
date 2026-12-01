@@ -81,7 +81,7 @@ class AgentProxyAuthenticationProviderTest {
 
     private static RegisteredClient meshClient() {
         return RegisteredClient.withId("reg-mesh")
-                .clientId("agent-mesh")
+                .clientId("iam-agent-mesh")
                 .clientSecret("{noop}test-secret")
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AgentProxyGrantType.AGENT_PROXY)
@@ -95,7 +95,7 @@ class AgentProxyAuthenticationProviderTest {
 
     private static AgentProxyGrantAuthenticationToken request(String agent, String user,
                                                               String clientId) {
-        RegisteredClient client = "agent-mesh".equals(clientId)
+        RegisteredClient client = "iam-agent-mesh".equals(clientId)
                 ? meshClient()
                 : RegisteredClient.withId("other")
                         .clientId(clientId)
@@ -119,7 +119,7 @@ class AgentProxyAuthenticationProviderTest {
     }
 
     @Test
-    @DisplayName("★ 客户端不是 agent-mesh → 拒绝（光有 grant type 不够）")
+    @DisplayName("★ 客户端不是配置的 agent mesh → 拒绝（光有 grant type 不够）")
     void rejectsForeignClient() {
         var token = request("report-bot", "zhangsan", "some-other-client");
 
@@ -141,7 +141,7 @@ class AgentProxyAuthenticationProviderTest {
     void rejectsUnauthorizedAgent() {
         when(users.selectAgentProxiedUser(anyString(), anyString(), anyString())).thenReturn(null);
 
-        var token = request("report-bot", "zhangsan", "agent-mesh");
+        var token = request("report-bot", "zhangsan", "iam-agent-mesh");
 
         assertThatThrownBy(() -> provider.authenticate(token))
                 .isInstanceOf(OAuth2AuthenticationException.class)
@@ -161,7 +161,7 @@ class AgentProxyAuthenticationProviderTest {
                 .thenReturn(new UserRow(1L, "zhangsan", null, "张三", "ACTIVE", 0));
 
         assertThatThrownBy(() -> provider.authenticate(
-                request("report-bot", "zhangsan", "agent-mesh")))
+                request("report-bot", "zhangsan", "iam-agent-mesh")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
 
         verify(authorizations, never()).save(any());
@@ -174,7 +174,7 @@ class AgentProxyAuthenticationProviderTest {
                 .thenReturn(new UserRow(1L, "zhangsan", null, "张三", "DISABLED", 0));
 
         assertThatThrownBy(() -> provider.authenticate(
-                request("report-bot", "zhangsan", "agent-mesh")))
+                request("report-bot", "zhangsan", "iam-agent-mesh")))
                 .isInstanceOf(OAuth2AuthenticationException.class)
                 .hasMessageContaining("停用");
 
@@ -188,7 +188,7 @@ class AgentProxyAuthenticationProviderTest {
                 .thenReturn(new UserRow(1L, "zhangsan", null, "张三", "DISABLED", 0));
 
         assertThatThrownBy(() -> provider.authenticate(
-                request("ops-agent", "lisi", "agent-mesh")))
+                request("ops-agent", "lisi", "iam-agent-mesh")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
 
         verify(users).selectAgentProxiedUser("t_default", "lisi", "ops-agent");
@@ -210,7 +210,7 @@ class AgentProxyAuthenticationProviderTest {
                         "opaque-token", Instant.now(), Instant.now().plusSeconds(300),
                         Set.of("ask.read")));
 
-        provider.authenticate(request("report-bot", "zhangsan", "agent-mesh"));
+        provider.authenticate(request("report-bot", "zhangsan", "iam-agent-mesh"));
 
         var saved = org.mockito.ArgumentCaptor.forClass(OAuth2Authorization.class);
         verify(authorizations).save(saved.capture());
@@ -240,7 +240,7 @@ class AgentProxyAuthenticationProviderTest {
         }
         when(tokenGenerator.generate(any())).thenReturn(new ClaimsLike());
 
-        provider.authenticate(request("report-bot", "zhangsan", "agent-mesh"));
+        provider.authenticate(request("report-bot", "zhangsan", "iam-agent-mesh"));
 
         var saved = org.mockito.ArgumentCaptor.forClass(OAuth2Authorization.class);
         verify(authorizations).save(saved.capture());

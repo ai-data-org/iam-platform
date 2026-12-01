@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { listMyApps, type AppEntry } from '../api/apps'
 import { session } from '../composables/useSession'
 
 /**
@@ -14,7 +16,25 @@ import { session } from '../composables/useSession'
  * 没有管理权限的用户进不来管理台，而「我的账号」（渠道绑定/解绑）
  * **恰恰是给他们用的**。如果只在管理台的用户菜单里放入口，
  * 这批人就永远看不到它——而他们是绑定出错时最需要自助解绑的人。
+ *
+ * ## 出口是「进入应用」，不是某个写死的应用
+ *
+ * 这一页以前只有一个硬编码的「去问数」。那样没有管理权限、但属于别的
+ * 应用的用户就被困住了——他既进不去管理台，也被指向了一个与他无关的系统。
+ *
+ * 现在出口来自 `iam_app.entry_url`：他能进哪些应用，就列哪些。
  */
+
+/** 他能进入的应用。为空时只留「我的账号」——那仍然是一条有意义的出路。 */
+const apps = ref<AppEntry[]>([])
+
+onMounted(async () => {
+  try {
+    apps.value = await listMyApps()
+  } catch {
+    apps.value = []
+  }
+})
 </script>
 
 <template>
@@ -36,7 +56,12 @@ import { session } from '../composables/useSession'
         <span v-if="(session.user.value?.roles ?? []).length === 0" class="sub">（无角色）</span>
       </div>
       <div class="acts">
-        <a class="btn btn-primary" href="/app/ask">去问数</a>
+        <a
+          v-for="app in apps"
+          :key="app.appCode"
+          class="btn btn-primary"
+          :href="app.entryUrl"
+        >进入{{ app.name }}</a>
         <RouterLink to="/account" class="btn btn-quiet">我的账号</RouterLink>
       </div>
     </div>
@@ -63,8 +88,7 @@ import { session } from '../composables/useSession'
   text-align: center;
 }
 
-/* 两个出口并排。窄屏换行——"去问数"与"我的账号"都是主动作，
-   不该有一个被挤掉 */
+/* 出口并排。窄屏换行——每个出口都不该被挤掉 */
 .acts {
   display: flex;
   gap: var(--space-3);

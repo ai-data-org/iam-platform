@@ -47,9 +47,13 @@ public class IamPermissionReporter {
 
     private final RestClient client;
     private final String appCode;
+    /** 应用显示名，用作导航分组标题。可空：为空时退回 appCode。 */
+    private final String appName;
     private final ScopedTokenSupplier tokens;
 
     /**
+     * 不带上报时的导航分组名。等价于把 {@code appName} 传 null。
+     *
      * @param iamBaseUrl   IAM 地址，如 {@code http://127.0.0.1:9000}
      * @param appCode      应用编码，必须与 IAM 里 {@code iam_app} 的一致
      * @param clientId     服务客户端
@@ -57,6 +61,14 @@ public class IamPermissionReporter {
      *                     而不是发个空密码过去等 401
      */
     public IamPermissionReporter(String iamBaseUrl, String appCode,
+                                 String clientId, String clientSecret) {
+        this(iamBaseUrl, appCode, null, clientId, clientSecret);
+    }
+
+    /**
+     * @param appName 应用显示名，用作导航分组的标题。可为空——为空时用 appCode
+     */
+    public IamPermissionReporter(String iamBaseUrl, String appCode, String appName,
                                  String clientId, String clientSecret) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(CONNECT_TIMEOUT);
@@ -67,6 +79,7 @@ public class IamPermissionReporter {
                 .requestFactory(factory)
                 .build();
         this.appCode = appCode;
+        this.appName = appName;
         this.tokens = new ScopedTokenSupplier(client, clientId, clientSecret,
                 "iam.permission.report");
     }
@@ -135,15 +148,22 @@ public class IamPermissionReporter {
     /**
      * 导航分组的标题。
      *
-     * <p>从模块节点的 label 里取第一个（问数的是「问数管理台」，
-     * 去掉「管理台」三个字作为分组名）。取不到就用 {@code appCode} 的
-     * 大写形式——分组标题缺失比标题不好看更糟。
+     * <p><b>用应用名，不做任何字符串处理。</b>以前的实现取第一个 MODULE 的 label
+     * 再去掉「管理台」三个字——那是照着问数的目录形状写的约定
+     * （「问数管理台」→「问数」）。它有两个问题：
+     *
+     * <ul>
+     *   <li>把一种命名习惯固化成了平台规则：不叫「…管理台」的应用拿不到期望的分组名</li>
+     *   <li>假设角色/模块的显示名可以被随意裁剪，而它可能被管理员改成
+     *       任何样子（改完之后分组名就不是它了）</li>
+     * </ul>
+     *
+     * <p>调用方本来就要给自己起名（{@code appName}），直接用那个。
+     * 没给就用 appCode——分组标题缺失比标题不好看更糟。
      */
     private String navLabel(List<Item> items) {
-        for (Item i : items) {
-            if ("MODULE".equals(i.kind()) && i.label() != null) {
-                return i.label().replace("管理台", "").trim();
-            }
+        if (appName != null && !appName.isBlank()) {
+            return appName;
         }
         return appCode.toUpperCase(java.util.Locale.ROOT);
     }

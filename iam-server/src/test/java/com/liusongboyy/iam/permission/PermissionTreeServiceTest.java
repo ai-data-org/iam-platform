@@ -55,6 +55,8 @@ class PermissionTreeServiceTest {
         assertThat(tree).hasSize(1);
         assertThat(tree.get(0).code()).isEqualTo("ask");
         assertThat(tree.get(0).kind()).isEqualTo(PermissionCatalog.Kind.MODULE);
+        // 应用分组名不再写死在平台代码里：非 iam 的就是 appCode 本身
+        assertThat(tree.get(0).label()).isEqualTo("ask");
 
         // 应用下面是模块
         var admin = tree.get(0).children();

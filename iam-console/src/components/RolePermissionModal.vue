@@ -22,8 +22,8 @@ import { errorMessage } from '../api/http'
  * 它是**内置超管**：在代码里展开为全部权限，不落 iam_role_permission。
  * 让它可编辑的话，一次误操作就能把所有人锁在管理台外面——而那时已经没人能改回来了。
  *
- * 注意它**不是** chat2bi：后者是「问数管理台」这个业务角色，可编辑、可收窄。
- * 两者拆开是为了让运维一眼认出哪一个才是那道保险。
+ * 其它角色（包括接入应用的业务角色）都可编辑、可收窄。
+ * 拆开是为了让运维一眼认出哪一个才是那道保险。
  */
 const props = defineProps<{ role: RoleView }>()
 const emit = defineEmits<{ close: []; saved: [count: number] }>()
@@ -113,8 +113,8 @@ async function save(): Promise<void> {
       <h2 class="modal-title">功能权限 · {{ role.name }}</h2>
       <p class="sub">
         决定这个角色能看到哪些<strong>页面、按钮与 tab</strong>。
-        数据权限（能看哪些<strong>行和列</strong>）不在 IAM 配置，见问数管理台的
-        数据域/助理页面。
+        数据权限（能看哪些<strong>行和列</strong>）不在 IAM 配置——
+        它由各接入应用在自己的管理页里定义。
       </p>
 
       <p v-if="isBuiltinSuper" class="note note-warn" role="status">

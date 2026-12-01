@@ -33,6 +33,7 @@ public interface AppMapper {
      */
     @Select("""
             SELECT a.id, a.app_code AS appCode, a.name, a.description,
+                   a.entry_url AS entryUrl,
                    a.app_type AS appType, a.client_id AS clientId,
                    a.enabled, a.owner, a.created_at AS createdAt,
                    a.nav_json AS navJson
@@ -44,6 +45,7 @@ public interface AppMapper {
 
     @Select("""
             SELECT a.id, a.app_code AS appCode, a.name, a.description,
+                   a.entry_url AS entryUrl,
                    a.app_type AS appType, a.client_id AS clientId,
                    a.enabled, a.owner, a.created_at AS createdAt,
                    a.nav_json AS navJson
@@ -68,6 +70,7 @@ public interface AppMapper {
     @Select("""
             <script>
             SELECT a.id, a.app_code AS appCode, a.name, a.description,
+                   a.entry_url AS entryUrl,
                    a.app_type AS appType, a.client_id AS clientId,
                    a.enabled, a.owner, a.created_at AS createdAt,
                    a.nav_json AS navJson
@@ -158,10 +161,10 @@ public interface AppMapper {
     List<String> selectClaimedClientIds(@Param("tenant") String tenant);
 
     @Insert("""
-            INSERT INTO iam_app (tenant_id, app_code, name, description, app_type,
-                                 client_id, enabled, owner)
-            VALUES (#{tenant}, #{appCode}, #{name}, #{description}, #{appType},
-                    #{clientId}, #{enabled}, #{owner})
+            INSERT INTO iam_app (tenant_id, app_code, name, description, entry_url,
+                                 app_type, client_id, enabled, owner)
+            VALUES (#{tenant}, #{appCode}, #{name}, #{description}, #{entryUrl},
+                    #{appType}, #{clientId}, #{enabled}, #{owner})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(Map<String, Object> params);
@@ -175,6 +178,7 @@ public interface AppMapper {
     @Update("""
             UPDATE iam_app
             SET name = #{name}, description = #{description},
+                entry_url = #{entryUrl},
                 app_type = #{appType},
                 enabled = #{enabled}, owner = #{owner}
             WHERE id = #{id} AND tenant_id = #{tenant}
@@ -183,6 +187,7 @@ public interface AppMapper {
                @Param("id") long id,
                @Param("name") String name,
                @Param("description") String description,
+               @Param("entryUrl") String entryUrl,
                @Param("appType") String appType,
                @Param("enabled") boolean enabled,
                @Param("owner") String owner);

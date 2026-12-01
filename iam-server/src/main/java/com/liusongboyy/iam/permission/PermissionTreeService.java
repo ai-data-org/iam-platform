@@ -201,21 +201,20 @@ public class PermissionTreeService {
     }
 
     /**
-     * 应用的显示名。
+     * 应用在权限树里的分组名。
      *
-     * <p>写死两个已知应用而不是查库：{@code iam_app.name} 是管理员可改的
-     * 展示名（"问数" 可能被改成 "智能问数"），而权限树里需要的是**稳定的
-     * 应用身份**——改个名字不该让权限树的标题跟着变。
+     * <p><b>平台本体固定叫「账号中心」，其余一律用 appCode。</b>
      *
-     * <p>未知应用兜底成 appCode 本身：新接入的应用在管理员给它起中文名之前
-     * 显示编码，比显示空白好。
+     * <p>以前这里还写死了 {@code case "ask" -> "问数"}。那是拆分期的遗留：
+     * 平台代码里出现任何一个具体应用的名字，就意味着接第三个应用要改代码。
+     *
+     * <p>为什么不用 {@code iam_app.name}：它是管理员可改的展示名
+     * （"问数"可能被改成"智能问数"），而权限树里需要的是**稳定的应用身份**
+     * ——改个名字不该让权限树的标题跟着变，否则同一次配置在不同时间看到的
+     * 分组不是同一个东西。管理台要给应用起好名字，那是应用列表页的事。
      */
     private static String appLabel(String appCode) {
-        return switch (appCode) {
-            case "iam" -> "账号中心";
-            case "ask" -> "问数";
-            default -> appCode;
-        };
+        return "iam".equals(appCode) ? "账号中心" : appCode;
     }
 
     private static PermissionCatalog.Node toNode(PermissionRow row,

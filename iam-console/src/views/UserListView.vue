@@ -507,7 +507,8 @@ async function submitPassword(): Promise<void> {
               placeholder="feishu"
             />
             <p class="field-note">
-              绑定后，该用户可在对应渠道里直接问数，权限与他在这里看到的完全一致。
+              绑定后，该用户在对应渠道里的操作会以这个账号的身份执行，
+              权限与他在这里看到的完全一致。
               清空两项即解绑。
             </p>
           </div>

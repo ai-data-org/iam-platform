@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { listMyApps, type AppEntry } from '../api/apps'
 import { captchaUrl, ensureCsrf, login, newCheckKey } from '../api/auth'
 import { errorMessage } from '../api/http'
 import { session } from '../composables/useSession'
@@ -21,11 +22,12 @@ import { firstAllowedPath } from '../router'
  *
  * ## 版式：左「平台说明」，右「登录卡」
  *
- * 左边**不再展示问数的问数效果预览**。IAM 现在是独立平台，接入的不止问数
- * （还有数据质量平台）。在登录页上给某一个接入应用做广告，会让新用户
- * 以为"这个账号只能用来问数"。
+ * 左边**不展示任何一个接入应用的预览**。IAM 是独立平台——
+ * 在登录页上给某一个应用做广告，会让新用户以为"这个账号只能用来访问它"。
  *
- * 换成平台自己的说明：它是谁、管什么、谁在用它。这三件事对新老用户都有用。
+ * 换成平台自己的说明：它是谁、管什么。**「已接入」那一行来自
+ * `/iam/me/apps`**（与顶栏「进入应用」同一份数据），不是写死的名字：
+ * 以前那里硬编码了「问数 / 数据质量」，接第三个应用就要改前端。
  */
 const route = useRoute()
 const router = useRouter()
@@ -104,7 +106,25 @@ async function submit(): Promise<void> {
   }
 }
 
+/**
+ * 「已接入」的应用清单。
+ *
+ * 登录页是**未登录**状态，`/iam/me/apps` 会 401——那没关系：拿不到就不显示
+ * 那一行，而不是让它报错挡住登录。这也是为什么它不在 `onMounted` 里 await：
+ * 登录页不该为了一个装饰性信息卡在网络上。
+ */
+const myApps = ref<AppEntry[]>([])
+
+async function loadApps(): Promise<void> {
+  try {
+    myApps.value = await listMyApps()
+  } catch {
+    myApps.value = []
+  }
+}
+
 onMounted(async () => {
+  void loadApps()
   // 先取一次 CSRF：写请求要带 X-XSRF-TOKEN，而它来自这次响应下发的 Cookie
   try {
     await ensureCsrf()
@@ -183,10 +203,9 @@ const capabilities = [
           </li>
         </ul>
 
-        <p class="apps">
+        <p v-if="myApps.length > 0" class="apps">
           <span class="apps-label mono">已接入</span>
-          <span class="chip">问数</span>
-          <span class="chip">数据质量</span>
+          <span v-for="app in myApps" :key="app.appCode" class="chip">{{ app.name }}</span>
         </p>
       </section>
 

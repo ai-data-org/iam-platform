@@ -46,7 +46,7 @@ iam-platform/
 mysql -uroot -p < sql/01-schema.sql
 mysql -uroot -p chatdata_iam < sql/02-seed-dev.sql
 
-# 必需的环境变量（密钥都不设默认值）
+# 可选的环境变量：配了才有对应的内置客户端（都不设默认值）
 export IAM_BFF_SECRET=<32位随机串>
 export IAM_RESOURCE_SECRET=<32位随机串>
 export IAM_CHANNEL_SECRET=<32位随机串>
@@ -62,6 +62,20 @@ java -jar iam-server/target/iam-server-0.1.0-SNAPSHOT.jar
 
 管理台：`http://127.0.0.1:9000/iam/app/`
 
+### 内置客户端是可选的
+
+下面这四个环境变量对应的客户端由启动时创建，**不配就跳过，平台照常启动**：
+
+| 环境变量 | 客户端 | 用途 |
+|---|---|---|
+| `IAM_BFF_SECRET` | `iam-bff` | 浏览器授权码流程的会话载体（BFF 模式） |
+| `IAM_RESOURCE_SECRET` | `iam-directory` | 只读目录服务：读角色 / 用户目录 |
+| `IAM_CHANNEL_SECRET` | `iam-channel` | IM 渠道：换「代表已绑定用户」的令牌 |
+| `IAM_MESH_SECRET` | `iam-agent-mesh` | A2A agent：换「被代理用户」的令牌 |
+
+它们**不是接入的应用**，管理台里单独列在「应用」页下方。id 可用
+`IAM_BFF_ID` 等覆盖；沿用问数时代旧名字的部署见 `sql/21-legacy-client-ids.sql`。
+
 ### 为什么前端产物提交进仓库
 
 `iam-server/src/main/resources/static/iam/app/` 是 `npm run build` 的产物，
@@ -71,9 +85,16 @@ java -jar iam-server/target/iam-server-0.1.0-SNAPSHOT.jar
 
 ## 接入一个应用
 
-1. 在 IAM 注册客户端（拿 `client_id` / `client_secret`）
-2. 应用引 `iam-client`
-3. 配三个值：`iam.base-url`、`iam.client-id`、`iam.client-secret`
+**IAM 不内置任何应用。** 问数、数据质量、以后任何系统，接入方式完全一样。
+
+1. **建应用**：管理台「应用」页新建，填应用编码（权限码前缀，创建后不可改）、
+   类型、回调地址、**入口地址**（用户从哪进入你的应用，如 `/app/order`；
+   没有页面可进的服务间客户端留空）。
+   响应里的 `client_secret` **只出现这一次**。
+2. **引 SDK**：`iam-client` 只依赖 Spring 公开 API，不依赖 `iam-server` 内部类型。
+3. **配三个值**：`iam.base-url`、`iam.client-id`、`iam-client-secret`。
+4. **上报权限与导航**（可选但推荐）：应用启动时调 `IamPermissionReporter`，
+   把自己的权限清单 + 管理页导航推给 IAM，审核后即可在「角色」页勾选。
 
 ```java
 // 资源服务器：把不透明令牌换成主体
@@ -83,12 +104,30 @@ OpaqueTokenIntrospector introspector(StringRedisTemplate redis) {
 }
 ```
 
+### 入口地址的作用
+
+`iam_app.entry_url` 决定 IAM 顶栏的「进入应用」里出现什么。用户登录 IAM 后，
+从这里进入他有权使用的各个系统——**顶栏不写死任何一个应用的地址**，
+清单完全由已注册应用驱动。没有填入口地址的应用（服务间调用、渠道）不会出现，
+因为它们不是给人点进去的页面。
+
+### scope 由你填，IAM 不替你猜
+
+新建应用时 Scope 留空，这个客户端就申请不到任何 scope。这是刻意的：
+IAM 是独立平台，它不知道你的业务有哪些 scope。把某个具体应用的 scope
+当默认值，等于让每个新接入方凭空拿到一份用不到的权限。
+需要读 IAM 自己的角色/用户目录时填 `iam.principal`。
+
 ## 现状
 
-**阶段 1 完成**：已从问数项目物理拆分出来，独立构建、独立发布。
+已完成：
 
-后续：
-- 阶段 2 应用注册（管理台建应用，自动建 OAuth client）
-- 阶段 3 权限上报（应用启动时上报权限清单，IAM 审核后生效）
+- 阶段 1 物理拆分：独立构建、独立发布
+- 阶段 2 应用注册：管理台建应用，自动建 OAuth 客户端
+- 阶段 3 权限上报：应用启动时上报权限清单，IAM 审核后生效
+- 阶段 5 导航上报：应用上报管理页导航，IAM 按权限过滤后合并
+- 应用入口：每个应用自带入口地址，IAM 顶栏「进入应用」由此驱动
+
+未完成：
+
 - 阶段 4 数据范围 API（`GET /iam/data-scope`）
-- 阶段 5 管理台合并（导航元数据上报 + 按应用分区的导航壳）

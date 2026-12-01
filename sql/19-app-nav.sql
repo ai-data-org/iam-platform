@@ -13,7 +13,7 @@
 
 SET @col_exists = (
   SELECT COUNT(*) FROM information_schema.COLUMNS
-  WHERE TABLE_SCHEMA = 'chatdata_iam'
+  WHERE TABLE_SCHEMA = DATABASE()
     AND TABLE_NAME = 'iam_app'
     AND COLUMN_NAME = 'nav_json'
 );

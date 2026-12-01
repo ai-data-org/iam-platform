@@ -13,7 +13,7 @@
 -- 1) 加列（可空）
 SET @col_exists = (
   SELECT COUNT(*) FROM information_schema.COLUMNS
-  WHERE TABLE_SCHEMA = 'chatdata_iam'
+  WHERE TABLE_SCHEMA = DATABASE()
     AND TABLE_NAME = 'iam_role_permission'
     AND COLUMN_NAME = 'app_code'
 );
@@ -36,7 +36,7 @@ ALTER TABLE `iam_role_permission`
 -- 4) 索引：按应用查角色
 SET @idx_exists = (
   SELECT COUNT(*) FROM information_schema.STATISTICS
-  WHERE TABLE_SCHEMA = 'chatdata_iam'
+  WHERE TABLE_SCHEMA = DATABASE()
     AND TABLE_NAME = 'iam_role_permission'
     AND INDEX_NAME = 'idx_role_permission_app'
 );

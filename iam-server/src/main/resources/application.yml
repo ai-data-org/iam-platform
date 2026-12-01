@@ -29,20 +29,34 @@ spring:
 
 iam:
   tenant: ${IAM_TENANT:t_default}
+
+  # 功能权限（页面/按钮）逐项判定。关掉就是回滚闸：
+  # 管理面退回「持有 rollback-role」的粗粒度判据。
+  functional-permissions:
+    enabled: ${IAM_FUNCTIONAL_PERMISSIONS:true}
+    # 回滚后要求的角色。默认平台自己的内置超管——
+    # 不要用某个接入应用的业务角色，否则没接它的部署回滚后无人能进管理台
+    rollback-role: ${IAM_ROLLBACK_ROLE:super_admin}
+    cache-seconds: ${IAM_PERMISSION_CACHE_SECONDS:5}
+
   # 必须与浏览器/客户端实际访问 IAM 的地址一致；生产用 https 域名
   issuer: ${IAM_ISSUER:http://127.0.0.1:9000}
+  # 内置客户端全部**可选**：没配密钥就跳过，平台照常启动。
+  # 需要哪种接入形态就配哪种。
+  # 既有部署若沿用问数时代的客户端名，用 IAM_BFF_ID 等覆盖即可（不必迁移数据）
   clients:
-    bff-id: chatdata-web-bff
+    bff-id: ${IAM_BFF_ID:iam-bff}
     bff-secret: ${IAM_BFF_SECRET:}
     bff-redirect-uri: ${IAM_BFF_REDIRECT_URI:http://127.0.0.1:8080/bff/callback}
-    resource-id: ask-resource-server
+    # 只读目录服务：读角色/用户目录（/iam/policy/**）。给需要做权限点选的接入方用
+    resource-id: ${IAM_RESOURCE_ID:iam-directory}
     resource-secret: ${IAM_RESOURCE_SECRET:}
-    # 渠道机器人（飞书/钉钉/企微）。用自定义 grant 换「代表已绑定用户」的令牌。
-    # 不设默认值——共用默认密钥等于谁都能冒充渠道
-    channel-id: channel-bot
+    # IM 渠道（飞书/钉钉/企微）。用自定义 grant 换「代表已绑定用户」的令牌。
+    # 密钥不设默认值——共用默认密钥等于谁都能冒充渠道
+    channel-id: ${IAM_CHANNEL_ID:iam-channel}
     channel-secret: ${IAM_CHANNEL_SECRET:}
     # Agent mesh（A2A 入口）的客户端。与 channel 分开：信任边界不同
-    agent-mesh-id: agent-mesh
+    agent-mesh-id: ${IAM_MESH_ID:iam-agent-mesh}
     agent-mesh-secret: ${IAM_MESH_SECRET:}
 
 logging:

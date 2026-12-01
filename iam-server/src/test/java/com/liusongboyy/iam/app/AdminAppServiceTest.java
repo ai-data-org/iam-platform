@@ -58,7 +58,7 @@ class AdminAppServiceTest {
 
     /** mapper 返回的行：只有表里的列。 */
     private static AppRow row(String code, String clientId) {
-        return new AppRow(1L, code, "问数", "desc", "WEB_APP", clientId,
+        return new AppRow(1L, code, "示例应用", "desc", null, "WEB_APP", clientId,
                 true, "admin", LocalDateTime.now(), null);
     }
 
@@ -78,7 +78,7 @@ class AdminAppServiceTest {
 
             var created = service.create(new AppInputs.AppCreate(
                     "qa", "数据质量", "质量平台", "WEB_APP", null,
-                    "http://127.0.0.1:8080/cb", null, "admin"));
+                    "http://127.0.0.1:8080/cb", null, "admin", null));
 
             assertThat(created.clientSecret())
                     .as("明文只在响应里出现这一次")
@@ -98,7 +98,7 @@ class AdminAppServiceTest {
         void rejectsBadCode() {
             for (String bad : List.of("Qa", "qa-app", "1qa", "a", "abcdefghijklmnopq")) {
                 assertThatThrownBy(() -> service.create(new AppInputs.AppCreate(
-                        bad, "x", null, "WEB_APP", null, "http://x/cb", null, null)))
+                        bad, "x", null, "WEB_APP", null, "http://x/cb", null, null, null)))
                         .as("code=%s 应该被拒", bad)
                         .isInstanceOf(IamAdminException.class)
                         .hasMessageContaining("应用编码");
@@ -106,11 +106,44 @@ class AdminAppServiceTest {
         }
 
         @Test
+        @DisplayName("★ 入口地址必须是站内路径——否则是一条现成的钓鱼链接")
+        void rejectsExternalEntryUrl() {
+            for (String bad : List.of("https://evil.example/x", "//evil.example/x",
+                    "app/ask", "javascript:alert(1)")) {
+                assertThatThrownBy(() -> service.create(new AppInputs.AppCreate(
+                        "qa", "x", null, "WEB_APP", null, "http://x/cb", null, null, bad)))
+                        .as("entryUrl=%s 应该被拒", bad)
+                        .isInstanceOf(IamAdminException.class)
+                        .hasMessageContaining("站内路径");
+            }
+        }
+
+        @Test
+        @DisplayName("入口地址为空是合法的：服务间客户端没有页面")
+        void blankEntryUrlIsAllowed() {
+            when(apps.countByCode(anyString(), eq("svc"))).thenReturn(0L);
+            when(clients.findByClientId(anyString())).thenReturn(null);
+            doAnswer(inv -> {
+                ((Map<String, Object>) inv.getArgument(0)).put("id", 9L);
+                return 1;
+            }).when(apps).insert(any());
+
+            service.create(new AppInputs.AppCreate(
+                    "svc", "服务", null, "SERVICE", null, null, null, null, "   "));
+
+            var params = org.mockito.ArgumentCaptor.forClass(Map.class);
+            verify(apps).insert(params.capture());
+            assertThat(params.getValue().get("entryUrl"))
+                    .as("空白归一成 null，不是空串")
+                    .isNull();
+        }
+
+        @Test
         @DisplayName("★ 保留字不能占用（iam 是 IAM 自己的码前缀）")
         void rejectsReservedCodes() {
             for (String reserved : List.of("iam", "oauth2")) {
                 assertThatThrownBy(() -> service.create(new AppInputs.AppCreate(
-                        reserved, "x", null, "WEB_APP", null, "http://x/cb", null, null)))
+                        reserved, "x", null, "WEB_APP", null, "http://x/cb", null, null, null)))
                         .hasMessageContaining("保留");
             }
         }
@@ -121,7 +154,7 @@ class AdminAppServiceTest {
             when(apps.countByCode(anyString(), eq("ask"))).thenReturn(1L);
 
             assertThatThrownBy(() -> service.create(new AppInputs.AppCreate(
-                    "ask", "重复", null, "WEB_APP", null, "http://x/cb", null, null)))
+                    "ask", "重复", null, "WEB_APP", null, "http://x/cb", null, null, null)))
                     .hasMessageContaining("已存在");
             verify(clients, never()).save(any());
         }
@@ -132,7 +165,7 @@ class AdminAppServiceTest {
             when(apps.countByCode(anyString(), anyString())).thenReturn(0L);
 
             assertThatThrownBy(() -> service.create(new AppInputs.AppCreate(
-                    "qa", "质量", null, "WEB_APP", null, null, null, null)))
+                    "qa", "质量", null, "WEB_APP", null, null, null, null, null)))
                     .hasMessageContaining("回调地址");
         }
 
@@ -147,7 +180,7 @@ class AdminAppServiceTest {
             }).when(apps).insert(any());
 
             assertThat(service.create(new AppInputs.AppCreate(
-                    "svc", "服务", null, "SERVICE", null, null, null, null)).clientId())
+                    "svc", "服务", null, "SERVICE", null, null, null, null, null)).clientId())
                     .isEqualTo("svc-app");
         }
 
@@ -162,9 +195,9 @@ class AdminAppServiceTest {
             }).when(apps).insert(any());
 
             String a = service.create(new AppInputs.AppCreate(
-                    "a1", "A", null, "SERVICE", null, null, null, null)).clientSecret();
+                    "a1", "A", null, "SERVICE", null, null, null, null, null)).clientSecret();
             String b = service.create(new AppInputs.AppCreate(
-                    "b1", "B", null, "SERVICE", null, null, null, null)).clientSecret();
+                    "b1", "B", null, "SERVICE", null, null, null, null, null)).clientSecret();
 
             assertThat(a).isNotEqualTo(b);
         }
@@ -177,26 +210,35 @@ class AdminAppServiceTest {
         @Test
         @DisplayName("★ 内置客户端标 builtin，且 id 为负（防止误改）")
         void builtinClientsAreVisibleAndMarked() {
-            when(apps.countPage(anyString(), any(), any(), any())).thenReturn(1L);
-            when(apps.selectPage(anyString(), any(), any(), any(), anyInt(), anyLong()))
-                    .thenReturn(List.of(row("ask", "ask-app")));
-            when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of("ask-app"));
-            when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
-            when(clients.findByClientId("chatdata-web-bff")).thenReturn(
-                    RegisteredClient.withId("1").clientId("chatdata-web-bff")
-                            .clientName("问数 Web BFF")
+            when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of());
+            when(clients.findByClientId("iam-bff")).thenReturn(
+                    RegisteredClient.withId("1").clientId("iam-bff")
+                            .clientName("Web BFF")
                             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                             .redirectUri("http://127.0.0.1:8080/cb")
                             .build());
 
-            var list = service.list(1, 20, null, null, null).items();
+            var builtins = service.builtinClients();
 
-            var builtin = list.stream().filter(AppView::builtin).findFirst().orElseThrow();
-            assertThat(builtin.clientId()).isEqualTo("chatdata-web-bff");
-            assertThat(builtin.id())
+            var bff = builtins.stream()
+                    .filter(b -> "iam-bff".equals(b.clientId())).findFirst().orElseThrow();
+            assertThat(bff.builtin()).isTrue();
+            assertThat(bff.id())
                     .as("负 id：拿它去调编辑接口会被当'不存在'拒绝")
                     .isNegative();
-            assertThat(list).anyMatch(a -> !a.builtin() && a.appCode().equals("ask"));
+        }
+
+        @Test
+        @DisplayName("★ 已被 iam_app 登记的内置客户端不重复出现")
+        void claimedBuiltinNotDuplicated() {
+            when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of("iam-bff"));
+            when(clients.findByClientId("iam-bff")).thenReturn(
+                    RegisteredClient.withId("1").clientId("iam-bff")
+                            .clientName("BFF")
+                            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                            .redirectUri("http://127.0.0.1:8080/cb").build());
+
+            assertThat(service.builtinClients()).isEmpty();
         }
 
         @Test
@@ -262,29 +304,39 @@ class AdminAppServiceTest {
         }
 
         @Test
-        @DisplayName("★ 内置客户端占满整页时不查托管应用页")
-        void builtinsFillPageWithoutManagedQuery() {
+        @DisplayName("★ 分页列表里没有内置客户端——它们不是「接入的应用」")
+        void pagedListExcludesBuiltins() {
             when(apps.countPage(anyString(), any(), any(), any())).thenReturn(2L);
+            when(apps.selectPage(anyString(), any(), any(), any(), anyInt(), anyLong()))
+                    .thenReturn(List.of(row("ask", "ask-app"), row("qa", "qa-app")));
+            when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
+            when(clients.findByClientId(anyString())).thenReturn(null);
+
+            var page = service.list(1, 20, null, null, null);
+
+            // 曾经内置客户端混在这张表里，表现为管理员看到一个
+            // 叫「问数资源服务器」的东西并以为它是某个应用
+            assertThat(page.total())
+                    .as("总数只算托管应用")
+                    .isEqualTo(2);
+            assertThat(page.items()).allMatch(a -> !a.builtin());
+        }
+
+        @Test
+        @DisplayName("★ 内置客户端单独取，且标 builtin")
+        void builtinsAreSeparate() {
             when(apps.selectClaimedClientIds(anyString())).thenReturn(List.of());
-            when(clients.findByClientId("chatdata-web-bff")).thenReturn(
-                    RegisteredClient.withId("1").clientId("chatdata-web-bff")
+            when(clients.findByClientId("iam-bff")).thenReturn(
+                    RegisteredClient.withId("1").clientId("iam-bff")
                             .clientName("BFF")
                             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                             .redirectUri("http://127.0.0.1:8080/cb").build());
-            when(clients.findByClientId("ask-resource-server")).thenReturn(
-                    RegisteredClient.withId("2").clientId("ask-resource-server")
-                            .clientName("资源服务")
-                            .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
-                            .build());
 
-            // 2 个托管 + 2 个内置 = 4 条，每页 2 条 → 第 2 页全是内置
-            var page = service.list(2, 2, null, null, null);
+            var builtins = service.builtinClients();
 
-            assertThat(page.total()).isEqualTo(4);
-            assertThat(page.items()).hasSize(2);
-            assertThat(page.items()).allMatch(AppView::builtin);
-            verify(apps, never())
-                    .selectPage(anyString(), any(), any(), any(), anyInt(), anyLong());
+            assertThat(builtins).isNotEmpty();
+            assertThat(builtins).allMatch(AppView::builtin);
+            assertThat(builtins).anyMatch(b -> b.clientId().equals("iam-bff"));
         }
 
         @Test
@@ -433,7 +485,7 @@ class AdminAppServiceTest {
         @DisplayName("内置客户端（负 id）不能编辑")
         void cannotEditBuiltin() {
             assertThatThrownBy(() -> service.update(-1L,
-                    new AppInputs.AppUpdate("x", null, null, null, null, null, null)))
+                    new AppInputs.AppUpdate("x", null, null, null, null, null, null, null)))
                     .hasMessageContaining("内置");
         }
 
@@ -452,8 +504,8 @@ class AdminAppServiceTest {
                             .build());
 
             service.update(1L, new AppInputs.AppUpdate(
-                    "问数", "新说明", true, "admin",
-                    "SERVICE", null, List.of("iam.principal")));
+                    "示例应用", "新说明", true, "admin",
+                    "SERVICE", null, List.of("iam.principal"), null));
 
             var saved = org.mockito.ArgumentCaptor.forClass(RegisteredClient.class);
             verify(clients).save(saved.capture());
@@ -473,7 +525,7 @@ class AdminAppServiceTest {
         @DisplayName("★ 改成需要回调地址的类型却没给 → 拒绝，并说明原因")
         void refusesTypeNeedingRedirectWithoutOne() {
             when(apps.selectById(anyString(), eq(1L))).thenReturn(
-                    new AppRow(1L, "svc", "服务", null, "SERVICE", "svc-app",
+                    new AppRow(1L, "svc", "服务", null, null, "SERVICE", "svc-app",
                             true, null, LocalDateTime.now(), null));
             when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
             when(clients.findByClientId("svc-app")).thenReturn(
@@ -482,7 +534,7 @@ class AdminAppServiceTest {
                             .build());
 
             assertThatThrownBy(() -> service.update(1L, new AppInputs.AppUpdate(
-                    null, null, null, null, "WEB_APP", "", null)))
+                    null, null, null, null, "WEB_APP", "", null, null)))
                     .as("不拦就会在 build() 里抛一句与类型无关的 redirectUris cannot be empty")
                     .hasMessageContaining("回调地址");
         }
@@ -503,7 +555,7 @@ class AdminAppServiceTest {
 
             // redirectUri=null、scopes=null 表示"不改"
             service.update(1L, new AppInputs.AppUpdate(
-                    "新名字", null, true, null, null, null, null));
+                    "新名字", null, true, null, null, null, null, null));
 
             var saved = org.mockito.ArgumentCaptor.forClass(RegisteredClient.class);
             verify(clients).save(saved.capture());
@@ -515,7 +567,7 @@ class AdminAppServiceTest {
         @DisplayName("★ 停用状态下编辑，不能把 grant types 恢复成真实的")
         void staysDisabledAfterEdit() {
             when(apps.selectById(anyString(), eq(1L))).thenReturn(
-                    new AppRow(1L, "ask", "问数", null, "WEB_APP", "ask-app",
+                    new AppRow(1L, "ask", "示例应用", null, null, "WEB_APP", "ask-app",
                             false, null, LocalDateTime.now(), null));
             when(apps.countRolesByCodePrefix(anyString(), anyString())).thenReturn(0L);
             when(clients.findByClientId("ask-app")).thenReturn(
@@ -525,7 +577,7 @@ class AdminAppServiceTest {
                             .build());
 
             service.update(1L, new AppInputs.AppUpdate(
-                    "改名", null, false, null, null, null, null));
+                    "改名", null, false, null, null, null, null, null));
 
             var saved = org.mockito.ArgumentCaptor.forClass(RegisteredClient.class);
             verify(clients).save(saved.capture());

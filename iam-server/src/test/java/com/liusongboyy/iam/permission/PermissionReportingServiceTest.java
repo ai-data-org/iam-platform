@@ -45,7 +45,7 @@ class PermissionReportingServiceTest {
     private PermissionReportingService service;
 
     private static final AppRow ASK_APP = new AppRow(
-            2L, "ask", "问数", null, "WEB_APP", "chatdata-web-bff",
+            2L, "ask", "问数", null, "/app/ask", "WEB_APP", "chatdata-web-bff",
             true, null, LocalDateTime.now(), null);
 
     @BeforeEach

@@ -93,7 +93,7 @@ export default defineConfig({
     proxy: {
       // 只代理接口，不能写成 '/iam'：那会把 /iam/app/ 自己的页面也转发给后端，
       // 开发时看到的永远是 9000 上的旧构建产物。
-      '^/iam/(auth|me|admin)': { target: 'http://127.0.0.1:9000', changeOrigin: true },
+      '^/iam/(auth|me|admin|apps|channel)': { target: 'http://127.0.0.1:9000', changeOrigin: true },
       '/oauth2': { target: 'http://127.0.0.1:9000', changeOrigin: true },
       '/captcha': { target: 'http://127.0.0.1:9000', changeOrigin: true },
       '/login': { target: 'http://127.0.0.1:9000', changeOrigin: true },

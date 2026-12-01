@@ -39,6 +39,14 @@ public record IamUserDetails(
         List<String> orgCodePaths,
         String orgCodePath,
         Set<String> roles,
+        /**
+         * 角色码 → 该角色的显示名（{@code iam_role.name}）。
+         *
+         * <p>前端以前写死一张映射表（{@code { super_admin: '超级管理员', ... }}），
+         * 于是接入应用的业务角色只能显示原始编码，改名后还会显示错。
+         * 角色名归 IAM 管，就该由 IAM 给出。
+         */
+        java.util.Map<String, String> roleNames,
         /** 功能权限码（页面/按钮/tab）。与 {@code roles} 是两个维度：见 PermissionCatalog。 */
         Set<String> permissions,
         int tokenVersion
@@ -48,6 +56,7 @@ public record IamUserDetails(
         orgPaths = orgPaths == null ? List.of() : List.copyOf(orgPaths);
         orgCodePaths = orgCodePaths == null ? List.of() : List.copyOf(orgCodePaths);
         roles = roles == null ? Set.of() : Set.copyOf(roles);
+        roleNames = roleNames == null ? java.util.Map.of() : java.util.Map.copyOf(roleNames);
         permissions = permissions == null ? Set.of() : Set.copyOf(permissions);
     }
 

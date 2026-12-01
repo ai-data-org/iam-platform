@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { listMyApps, type AppEntry } from '../api/apps'
 import { logout } from '../api/auth'
 import { errorMessage } from '../api/http'
 import { listNav, type NavSection } from '../api/nav'
 import UserMenu from '../components/UserMenu.vue'
 import { session } from '../composables/useSession'
 
-/** 账号中心外壳：顶部导航 + 内容区。与 ask 的管理台同一套布局语言。 */
+/** 账号中心外壳：顶部导航 + 内容区。 */
 const route = useRoute()
 const router = useRouter()
 
@@ -25,6 +26,26 @@ const router = useRouter()
 const navSections = ref<NavSection[]>([])
 const navError = ref('')
 
+/**
+ * 「进入应用」：用户能进入的其它系统。
+ *
+ * <p>**完全由 `iam_app.entry_url` 驱动**，平台代码里没有任何应用地址。
+ * 以前这里写死一个「去问数」——那是拆分期的遗留，带来两个失败：
+ * 接入别的应用后它没有入口，而没接问数的部署上那是一条永远 404 的链接。
+ *
+ * <p>加载失败时**不显示这个入口**，而不是显示一个坏链接：一个空的下拉
+ * 至少不误导人，而一个指向 404 的按钮会让用户以为系统坏了。
+ */
+const myApps = ref<AppEntry[]>([])
+
+async function loadApps(): Promise<void> {
+  try {
+    myApps.value = await listMyApps()
+  } catch {
+    myApps.value = []
+  }
+}
+
 async function loadNav(): Promise<void> {
   navError.value = ''
   try {
@@ -35,25 +56,22 @@ async function loadNav(): Promise<void> {
   }
 }
 
-onMounted(loadNav)
+onMounted(() => {
+  void loadNav()
+  void loadApps()
+})
 
 /**
  * IAM 自己的导航组。
  *
  * <h2>只显示自己的，不显示别的应用的</h2>
  *
- * <p>曾经把其他应用的管理页也列在这里（下拉形式，8 个问数的页面）。
- * 但那个入口的价值不成立：
+ * <p>别的应用的管理页**不摊在顶栏**：它们各自有自己的导航带，
+ * 跳过去看到的仍是那一套，IAM 这边多列几项只是重复。
  *
- * <ul>
- *   <li>顶栏已经有「去问数」——用户进问数之后再进它的管理台，
- *       比从 IAM 跳过去更自然</li>
- *   <li>问数管理台有自己的导航带，跳过去看到的仍是那一套，
- *       IAM 这边多列 8 项只是重复</li>
- * </ul>
- *
- * <p>所以顶栏只保留 IAM 自己的管理页。接口仍返回全部（别的场景可能要），
- * 这里只取 {@code iam} 那一组。
+ * <p>「怎么去别的应用」由另一个入口回答——{@link myApps} 那个
+ * 「进入应用」下拉，取的是每个应用注册时填的入口地址。两者是不同的问题：
+ * 导航回答"在 IAM 里能进哪些管理页"，入口回答"能去哪些应用"。
  */
 const currentSection = computed<NavSection | null>(
   () => navSections.value.find((s) => s.appCode === 'iam') ?? null,
@@ -67,7 +85,7 @@ function isActive(path: string): boolean {
 /**
  * 窄屏下的导航抽屉。
  *
- * 顶栏在手机上放不下「品牌 + 4 个导航项 + 去问数 + 用户菜单」，
+ * 顶栏在手机上放不下「品牌 + 导航项 + 进入应用 + 用户菜单」，
  * 硬挤的结果是每项都缩成一两个字。收进抽屉是标准做法。
  *
  * 切路由时自动关闭：不关的话用户点了导航项，页面换了但抽屉还盖着。
@@ -84,14 +102,21 @@ const displayName = computed(
   () => session.user.value?.displayName || session.user.value?.username || '我',
 )
 
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: '超级管理员',
-  chat2bi: '问数管理台',
-}
-
+/**
+ * 用户菜单下面那行小字：他最主要的角色。
+ *
+ * <p>显示名**来自 `/iam/me` 的 `roleNames`**，不是前端写死的映射表。
+ * 以前这里维护着 `{ super_admin: '超级管理员', chat2bi: '问数管理台' }`——
+ * 平台代码里出现接入应用的业务角色，接第三个应用就要改前端；
+ * 而且那个角色在 IAM 里改了名，前端还显示旧名字。
+ *
+ * <p>查不到名字时显示角色码本身：那是唯一的真实信息，比编一个好听的名字好。
+ */
 const roleLabel = computed(() => {
-  const role = session.user.value?.roles?.[0]
-  return role ? (ROLE_LABELS[role] ?? role) : '已登录'
+  const user = session.user.value
+  const role = user?.roles?.[0]
+  if (!role) return '已登录'
+  return user?.roleNames?.[role] ?? role
 })
 
 async function doLogout(): Promise<void> {
@@ -151,7 +176,28 @@ async function doLogout(): Promise<void> {
         <span v-if="navError" class="nav-error" :title="navError">导航加载失败</span>
       </nav>
 
-      <a class="ask-link" href="/app/ask">去问数</a>
+      <!--
+        进入应用：完全由已注册应用的 entryUrl 驱动。
+
+        以前这里写死 <a href="/app/ask">去问数</a>。那样平台就只认一个应用：
+        新接入的系统没有入口，而没接问数的部署上这条链接永远 404。
+        现在没有任何具体应用的地址——清单来自 iam_app。
+      -->
+      <nav v-if="myApps.length > 0" class="apps-nav" aria-label="进入应用">
+        <a
+          v-for="app in myApps"
+          :key="app.appCode"
+          class="apps-link"
+          :href="app.entryUrl"
+          :title="app.description ?? app.name"
+        >
+          {{ app.name }}
+          <svg class="apps-out" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor"
+              stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      </nav>
 
       <UserMenu
         :name="displayName"
@@ -281,15 +327,39 @@ async function doLogout(): Promise<void> {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-.ask-link {
+/* 「进入应用」：一组文字链接，不是按钮——它不该和主操作抢注意力 */
+.apps-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.apps-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: 8px;
   font-size: var(--text-sm);
   color: var(--ink-soft);
   text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
-.ask-link:hover {
+.apps-link:hover {
+  background: var(--accent-soft);
   color: var(--accent-deep);
+}
+
+/* 外链箭头：小、淡，只提示"会离开本平台" */
+.apps-out {
+  width: 9px;
+  height: 9px;
+  opacity: 0.55;
 }
 
 /* 菜单按钮：桌面隐藏，窄屏才出现 */
@@ -426,9 +496,18 @@ async function doLogout(): Promise<void> {
     background: var(--accent-soft);
   }
 
-  /* 「去问数」在抽屉里作为最后一项，与导航同样式 */
-  .ask-link {
-    display: none;
+  /* 进入应用：抽屉里跟着导航走，做成整行的项 */
+  .apps-nav {
+    order: 99;
+    width: 100%;
+    margin-left: 0;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--line);
+  }
+
+  .apps-link {
+    width: 100%;
+    justify-content: flex-start;
   }
 
   .content {
