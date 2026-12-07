@@ -1,0 +1,38 @@
+name: Bug report
+description: 报告一个问题
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        权限相关的问题，请贴**主体实际解析成了什么**（角色、组织路径、命中了哪几条规则），
+        而不只是"403 了"。那能直接定位是规则配错了还是代码错了。
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象
+      description: 期望什么、实际什么
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 输出 `git log -1 --oneline`
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 相关日志（**不要贴令牌、密钥、密码**）
+      render: shell

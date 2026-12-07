@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      # 前端产物提交在仓库里（见 README「为什么前端产物提交进仓库」）。
+      # 这里只校验「源码与产物是否同步」——不重新构建前端，
+      # 因为 node 版本的差异会让产物哈希变化，那会把每次都变红的 CI 变成噪音。
+      #
+      # 同步判据：产物存在且 index.html 里引用的资源都在。删掉产物是最常见的
+      # 「本地跑得通、clone 下来白屏」原因，这条能拦住它
+      - name: Verify console bundle is committed
+        run: |
+          set -e
+          d=iam-server/src/main/resources/static/iam/app
+          [ -f "$d/index.html" ] || { echo "缺少 $d/index.html——请 npm run build 后提交产物"; exit 1; }
+          [ -d "$d/assets" ] || { echo "缺少 $d/assets——请 npm run build 后提交产物"; exit 1; }
+          miss=0
+          for f in $(grep -oE '(src|href)="/iam/app/[^"]+"' "$d/index.html" | sed -E 's/.*="\/iam\/app\///; s/"$//'); do
+            if [ ! -f "$d/$f" ]; then echo "index.html 引用了不存在的资源: $f"; miss=1; fi
+          done
+          [ $miss -eq 0 ] || { echo "前端源码与产物不同步：请 cd iam-console && npm run build 后一并提交"; exit 1; }
+          echo "console bundle ok"
+
+      # 单元测试不连库；需要外部依赖的测试用 Assumptions 跳过
+      - name: Run tests
+        run: mvn -B test
+
+      - name: Upload surefire reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: surefire-reports
+          path: '**/target/surefire-reports/**'
+          retention-days: 7
+
+      # 打包能过不代表能启动。这里只验证 jar 结构
+      - name: Package and verify jars
+        run: |
+          set -e
+          mvn -B -DskipTests package
+          jar=$(ls iam-server/target/iam-server-*-SNAPSHOT.jar 2>/dev/null | grep -v original | head -1)
+          [ -n "$jar" ] || { echo "找不到 iam-server 的 jar"; exit 1; }
+          unzip -l "$jar" | grep -q 'BOOT-INF/' || { echo "$jar 不是可执行的 fat jar"; exit 1; }
+          unzip -l "$jar" | grep -q 'BOOT-INF/classes/static/iam/app/index.html' \
+            || { echo "控制台产物没有打进 jar"; exit 1; }
+          # iam-client 是库，不该是 fat jar——产出了说明 spring-boot-maven-plugin 的 skip 失效
+          if unzip -l iam-client/target/iam-client-*.jar 2>/dev/null | grep -q 'BOOT-INF/'; then
+            echo "iam-client 是库，不该是 fat jar"; exit 1
+          fi
+          echo "jars ok"

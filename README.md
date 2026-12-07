@@ -2,6 +2,14 @@
 
 统一的用户 / 组织 / 角色 / 权限平台。任何应用接进来，就能用同一套账号体系。
 
+> **这套系统由三个仓库组成**：本仓库是**账号与组织权限**；
+> 问数在 [chatdata-agent](https://github.com/liusongboyy/chatdata-agent)；
+> 数据质量监控在 [guarddata-agent](https://github.com/liusongboyy/guarddata-agent)。
+> 从 [ai-data-platform](https://github.com/liusongboyy/ai-data-platform) 开始看全景。
+>
+> **本仓库是整个体系的根**：另外两个都依赖这里的 `iam-client`，得先把它装进本地
+> Maven 仓库（`mvn -DskipTests install -pl iam-client -am`）。
+
 ## 为什么做这个
 
 现有的开源 IAM（Keycloak、Casdoor、Zitadel）在「认证 + 功能权限」上已经做到极致。
@@ -41,26 +49,36 @@ iam-platform/
 
 ## 快速开始
 
+需要 **Java 21**、**Maven 3.9+**、**MySQL 8**、**Redis**。
+
 ```bash
-# 建库
-mysql -uroot -p < sql/01-schema.sql
-mysql -uroot -p chatdata_iam < sql/02-seed-dev.sql
+# 1) 配置
+cp .env.example .env          # 填数据库密码；四个 IAM_*_SECRET 可留空
+set -a; . ./.env; set +a
 
-# 可选的环境变量：配了才有对应的内置客户端（都不设默认值）
-export IAM_BFF_SECRET=<32位随机串>
-export IAM_RESOURCE_SECRET=<32位随机串>
-export IAM_CHANNEL_SECRET=<32位随机串>
-export IAM_MESH_SECRET=<32位随机串>
+# 2) 建库（库名默认 chatdata_iam，可用 IAM_DB 改）
+mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS chatdata_iam DEFAULT CHARSET utf8mb4"
+mysql -uroot -p chatdata_iam < sql/01-schema.sql
+mysql -uroot -p chatdata_iam < sql/02-seed-dev.sql   # 建 admin / admin123（仅本地）
+mysql -uroot -p chatdata_iam < sql/07-role-permission.sql
+mysql -uroot -p chatdata_iam < sql/08-bootstrap.sql  # 内置超管与基础权限码
 
-# 前端
-cd iam-console && npm install && npm run build && cd ..
-
-# 构建与启动
+# 3) 构建与启动
 mvn -DskipTests package
-java -jar iam-server/target/iam-server-0.1.0-SNAPSHOT.jar
+java -jar iam-server/target/iam-server-*-SNAPSHOT.jar
 ```
 
-管理台：`http://127.0.0.1:9000/iam/app/`
+管理台：<http://127.0.0.1:9000/iam/app/>，默认账号 `admin` / `admin123`。
+
+> **只起 IAM 时不用改前端。** 管理台产物已经提交在
+> `iam-server/src/main/resources/static/iam/app/`，clone 下来就能起。
+> 改了 `iam-console/` 才需要 `cd iam-console && npm install && npm run build`。
+
+> 建库脚本的完整清单与「生产该跑哪些」见 [sql/README.md](sql/README.md)。
+> `02-seed-dev.sql` 里有固定密码，**生产不要执行**——生产初始化走
+> `08-bootstrap.sql` + `bootstrap-admin` profile。
+
+**详细步骤见 [docs/local-dev.md](docs/local-dev.md)。**
 
 ### 内置客户端是可选的
 
@@ -81,7 +99,9 @@ java -jar iam-server/target/iam-server-0.1.0-SNAPSHOT.jar
 `iam-server/src/main/resources/static/iam/app/` 是 `npm run build` 的产物，
 但它**进 git**：这样只拿后端也能起服务，不必为了跑一个接口先装 node。
 
-代价是每次改前端都要记得重新 build 并一起提交——CI 里会校验两者是否同步。
+代价是每次改前端都要记得重新 build 并一起提交。
+CI 会校验产物是否完整（`index.html` 引用的资源都在）——删掉产物是最常见的
+「本地跑得通、clone 下来白屏」原因，这条能拦住它。
 
 ## 接入一个应用
 
@@ -131,3 +151,7 @@ IAM 是独立平台，它不知道你的业务有哪些 scope。把某个具体�
 未完成：
 
 - 阶段 4 数据范围 API（`GET /iam/data-scope`）
+
+## 许可
+
+[Apache License 2.0](LICENSE)

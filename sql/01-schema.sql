@@ -1,12 +1,13 @@
 -- =====================================================================
--- IAM 库表（chatdata_iam）
+-- IAM 库表
 --
--- 与 ask 业务库**物理隔离**：IAM 的表不 join 业务表，业务库也不保存用户与角色。
--- 见 docs/adr/0008 与 chatdata-agent-design/iam-platform/spec.md。
+-- 与业务库**物理隔离**：IAM 的表不 join 业务表，业务库也不保存用户与角色。
+-- 接入方（chatdata-agent / guarddata-agent）只通过 iam-client 调 HTTP 接口，
+-- 不直连本库。
 --
--- 执行：
+-- 执行（库名默认 chatdata_iam，可用环境变量 IAM_DB 改，见 .env.example）：
 --   mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS chatdata_iam DEFAULT CHARSET utf8mb4"
---   mysql -uroot -p chatdata_iam < sql/iam/01-schema.sql
+--   mysql -uroot -p chatdata_iam < sql/01-schema.sql
 -- =====================================================================
 
 -- ── 租户 ──

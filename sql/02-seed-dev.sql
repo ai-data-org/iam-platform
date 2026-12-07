@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 本地开发种子（chatdata_iam）
 --
--- 只用于本地/演示。生产初始化请走 sql/iam/08-bootstrap.sql +
+-- 只用于本地/演示。生产初始化请走 sql/08-bootstrap.sql +
 -- `bootstrap-admin` profile（见 BootstrapAdminRunner），不要执行本文件的密码。
 --
 --   admin / admin123    —— 与 ask 的临时账号一致，便于迁移期对照
@@ -13,7 +13,7 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
 
 -- 组织：根 + 两个区域。显式 id 仅为种子可读性；生产由自增分配。
 -- code_path 是编码物化路径（行规则的 orgCodePath(s) 取它），与 path 一一对应。
--- 列由 sql/iam/09-org-code-path.sql 添加；这里一并写入，新库无需再跑回填。
+-- 列由 sql/09-org-code-path.sql 添加；这里一并写入，新库无需再跑回填。
 INSERT INTO `iam_org` (`id`, `tenant_id`, `parent_id`, `code`, `name`, `path`, `code_path`, `sort_no`, `enabled`)
 VALUES
   (1,  't_default', NULL, 'HQ',   '总部',   '/1/',    '/HQ/',      0, 1),
