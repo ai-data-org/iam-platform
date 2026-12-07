@@ -3,9 +3,9 @@
 统一的用户 / 组织 / 角色 / 权限平台。任何应用接进来，就能用同一套账号体系。
 
 > **这套系统由三个仓库组成**：本仓库是**账号与组织权限**；
-> 问数在 [chatdata-agent](https://github.com/liusongboyy/chatdata-agent)；
-> 数据质量监控在 [guarddata-agent](https://github.com/liusongboyy/guarddata-agent)。
-> 从 [ai-data-platform](https://github.com/liusongboyy/ai-data-platform) 开始看全景。
+> 问数在 [chatdata-agent](https://github.com/ai-data-org/chatdata-agent)；
+> 数据质量监控在 [guarddata-agent](https://github.com/ai-data-org/guarddata-agent)。
+> 从 [ai-data-platform](https://github.com/ai-data-org/ai-data-platform) 开始看全景。
 >
 > **本仓库是整个体系的根**：另外两个都依赖这里的 `iam-client`，得先把它装进本地
 > Maven 仓库（`mvn -DskipTests install -pl iam-client -am`）。
